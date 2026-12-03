@@ -10,16 +10,35 @@ export interface RegisterPayload {
   username: string;
   email: string;
   password: string;
+  inviteToken?: string;
 }
 
 export interface AuthLoginResponse {
-  token: string;
+  accessToken: string;
   user: User;
 }
 
 export interface AuthRegisterResponse {
-  token: string;
+  accessToken: string;
   user: User;
+}
+
+export interface VerifyEmailResponse {
+  verified: boolean;
+  already_verified: boolean;
+  email: string;
+}
+
+export interface VerificationStatusResponse {
+  email_verified: boolean;
+  email: string;
+  retry_after_seconds: number;
+}
+
+export interface ResendVerificationResponse {
+  sent: boolean;
+  already_verified: boolean;
+  retry_after_seconds: number;
 }
 
 export type AuthMeResponse = User;

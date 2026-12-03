@@ -7,7 +7,6 @@ import { formatDate, isOverdue } from '@/utils/date';
 import { cn } from '@/lib/utils';
 import type { TaskWithProject } from '@/types';
 import { ClipboardList, Calendar, ExternalLink } from 'lucide-react';
-
 import { TASK_STATUS_STYLES, TASK_PRIORITY_STYLES } from '@/constants/tasks';
 
 const MyTasksSkeleton = () => (
@@ -31,6 +30,7 @@ const MyTasksSkeleton = () => (
 
 const TaskRow = ({ task }: { task: TaskWithProject }) => {
   const overdue = isOverdue(task.due_date) && task.status !== 'done';
+  const projectHref = `/orgs/${task.organization.id}/projects/${task.project.id}`;
 
   return (
     <div className="bg-card border rounded-lg p-4 space-y-2 hover:shadow-sm transition-shadow">
@@ -38,7 +38,7 @@ const TaskRow = ({ task }: { task: TaskWithProject }) => {
         <p className="font-medium text-sm leading-snug">{task.title}</p>
 
         <Link
-          to={`/projects/${task.project.id}`}
+          to={projectHref}
           className="shrink-0 text-muted-foreground hover:text-foreground transition-colors"
           title={`Open ${task.project.name}`}
         >
@@ -57,7 +57,7 @@ const TaskRow = ({ task }: { task: TaskWithProject }) => {
             TASK_STATUS_STYLES[task.status] || 'bg-muted text-muted-foreground',
           )}
         >
-          {task.status_name || (task.status.charAt(0).toUpperCase() + task.status.slice(1))}
+          {task.status_name || task.status.charAt(0).toUpperCase() + task.status.slice(1)}
         </span>
 
         <span
@@ -107,7 +107,7 @@ const MyTasksPage = () => {
         <div className="mb-6">
           <h1 className="text-2xl font-bold">My Tasks</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Tasks assigned to {user?.name ?? 'you'} across all projects
+            Tasks assigned to {user?.name ?? 'you'} across your organizations and projects
           </p>
         </div>
 
@@ -132,18 +132,21 @@ const MyTasksPage = () => {
         {!isLoading && !error && projectGroups.length > 0 && (
           <div className="space-y-8">
             {projectGroups.map((groupTasks) => {
-              const project = groupTasks[0].project;
-
+              const first = groupTasks[0];
               const openCount = groupTasks.filter((t) => t.status !== 'done').length;
 
               return (
-                <section key={project.id}>
-                  <div className="flex items-center gap-2 mb-3">
+                <section key={first.project.id}>
+                  <div className="flex items-center gap-2 mb-3 flex-wrap">
+                    <Badge variant="outline" className="text-[11px]">
+                      {first.organization.name}
+                    </Badge>
+
                     <Link
-                      to={`/projects/${project.id}`}
+                      to={`/orgs/${first.organization.id}/projects/${first.project.id}`}
                       className="text-sm font-semibold hover:underline underline-offset-2"
                     >
-                      {project.name}
+                      {first.project.name}
                     </Link>
 
                     <Badge variant="secondary" className="text-xs">

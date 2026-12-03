@@ -1,61 +1,107 @@
 import { type ReactNode, useState, useEffect, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { StorageKeys } from '@/enum/StorageKeys';
+import { useSWRConfig } from 'swr';
+import { clearAccessToken, setAccessToken } from '@/api/auth/tokenStore';
+import { AuthAPI } from '@/api/routes/AuthAPI';
 import type { User } from '@/types';
+import { buildVerifyEmailPath, sanitizeRedirectPath } from '@/utils/redirect';
 import { AuthContext } from './AuthContext';
-import { useCurrentUser } from '@/api/routes/AuthAPI';
 
-const PUBLIC_ROUTES = ['/login', '/register'];
+const AUTH_CHANNEL_NAME = 'taskflow_auth_sync';
+const PUBLIC_AUTH_ROUTES = ['/login', '/register'];
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { mutate: globalMutate } = useSWRConfig();
 
-  // refreshTrigger is a minimalist pattern to force a re-render
-  // when the underlying localStorage changes without storing the JWT in state.
-  const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const [user, setUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const { user, isLoading, mutate: mutateUser } = useCurrentUser();
+  const bootstrapSession = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const res = await AuthAPI.refresh();
+      setAccessToken(res.accessToken);
+      setUser(res.user);
+    } catch {
+      clearAccessToken();
+      setUser(null);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
-  const refresh = useCallback(() => {
-    setRefreshTrigger((prev) => prev + 1);
+  const refreshUser = useCallback(async (): Promise<User | null> => {
+    try {
+      const me = await AuthAPI.me();
+      setUser(me);
+      return me;
+    } catch {
+      return null;
+    }
   }, []);
 
   useEffect(() => {
-    // Sync session across tabs — if the token is changed in another tab,
-    // we trigger a re-render here to update our SWR hook.
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === StorageKeys.TOKEN) {
-        refresh();
+    void bootstrapSession();
+  }, [bootstrapSession]);
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel(AUTH_CHANNEL_NAME);
+    channel.onmessage = (event: MessageEvent<{ type?: string }>) => {
+      if (event.data?.type === 'logout') {
+        clearAccessToken();
+        setUser(null);
+        void globalMutate(() => true, undefined, { revalidate: false });
+      } else if (event.data?.type === 'login') {
+        void bootstrapSession();
+      } else if (event.data?.type === 'email_verified') {
+        void refreshUser();
       }
     };
-    window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
-  }, [refresh]);
+    return () => channel.close();
+  }, [bootstrapSession, refreshUser, globalMutate]);
 
-  // Centralized auth-based routing: once the session resolves, if the user
-  // is authenticated but sitting on a public route (login/register), push
-  // them to the app. Covers direct visits, post-login navigation, and
-  // cross-tab sign-ins via the storage event above.
   useEffect(() => {
     if (isLoading) return;
-    if (user && PUBLIC_ROUTES.includes(location.pathname)) {
-      navigate('/projects', { replace: true });
+    if (user && PUBLIC_AUTH_ROUTES.includes(location.pathname)) {
+      const params = new URLSearchParams(location.search);
+      const redirect = sanitizeRedirectPath(params.get('redirect'));
+      const inviteToken = params.get('inviteToken');
+      if (inviteToken) return;
+      if (!user.email_verified) {
+        navigate(buildVerifyEmailPath({ redirect }), { replace: true });
+        return;
+      }
+      navigate(redirect || '/organizations', { replace: true });
     }
-  }, [user, isLoading, location.pathname, navigate]);
+  }, [user, isLoading, location.pathname, location.search, navigate]);
 
-  const login = (newToken: string, newUser: User) => {
-    localStorage.setItem(StorageKeys.TOKEN, newToken);
-    // 1. Force context re-render so useCurrentUser sees the new token
-    refresh();
-    // 2. Optimistically update the user data
-    mutateUser(newUser, false);
+  const login = (accessToken: string, newUser: User) => {
+    setAccessToken(accessToken);
+    setUser(newUser);
+    if (typeof BroadcastChannel !== 'undefined') {
+      const channel = new BroadcastChannel(AUTH_CHANNEL_NAME);
+      channel.postMessage({ type: 'login' });
+      channel.close();
+    }
   };
 
-  const logout = () => {
-    localStorage.removeItem(StorageKeys.TOKEN);
-    refresh();
-    mutateUser(undefined, false);
+  const logout = async () => {
+    try {
+      await AuthAPI.logout();
+    } catch {
+      // Clear local state regardless of network outcome
+    }
+    clearAccessToken();
+    setUser(null);
+    await globalMutate(() => true, undefined, { revalidate: false });
+    if (typeof BroadcastChannel !== 'undefined') {
+      const channel = new BroadcastChannel(AUTH_CHANNEL_NAME);
+      channel.postMessage({ type: 'logout' });
+      channel.close();
+    }
   };
 
   return (
@@ -64,14 +110,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         user,
         login,
         logout,
+        refreshUser,
         isAuthenticated: !!user,
         isLoading,
       }}
     >
-      {/* key={refreshTrigger} ensures the SWR hook inside children re-evaluates if needed */}
-      <div key={refreshTrigger} className="contents">
-        {children}
-      </div>
+      {children}
     </AuthContext.Provider>
   );
 };

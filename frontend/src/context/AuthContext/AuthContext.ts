@@ -3,8 +3,9 @@ import type { User } from '@/types';
 
 export interface AuthContextValue {
   user: User | null;
-  login: (token: string, user: User) => void;
-  logout: () => void;
+  login: (accessToken: string, user: User) => void;
+  logout: () => Promise<void>;
+  refreshUser: () => Promise<User | null>;
   isAuthenticated: boolean;
   isLoading: boolean;
 }

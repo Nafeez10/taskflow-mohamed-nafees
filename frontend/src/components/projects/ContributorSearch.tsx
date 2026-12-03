@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { UsersAPI } from '@/api/routes/UsersAPI';
+import { OrganizationsAPI } from '@/api/routes/OrganizationsAPI';
 import type { User } from '@/types';
 import { Input } from '@/components/ui/input';
 import { Loader2 } from 'lucide-react';
@@ -9,12 +9,19 @@ import { cn } from '@/lib/utils';
 import { getInitials } from '@/utils/user';
 
 type Props = Omit<React.ComponentProps<'input'>, 'onChange' | 'value'> & {
+  organizationId?: string;
   value: string;
   onChange: (value: string) => void;
-  onUserSelect?: (value: string) => void;
+  onUserSelect?: (email: string) => void;
 };
 
-const ContributorSearch = ({ value, onChange, onUserSelect, ...props }: Props) => {
+const ContributorSearch = ({
+  organizationId,
+  value,
+  onChange,
+  onUserSelect,
+  ...props
+}: Props) => {
   const [results, setResults] = useState<User[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
@@ -32,6 +39,11 @@ const ContributorSearch = ({ value, onChange, onUserSelect, ...props }: Props) =
   }, []);
 
   useEffect(() => {
+    if (!organizationId) {
+      setResults([]);
+      return;
+    }
+
     const debounceTimer = setTimeout(async () => {
       const q = value.trim();
       if (q.length < 2) {
@@ -40,7 +52,7 @@ const ContributorSearch = ({ value, onChange, onUserSelect, ...props }: Props) =
       }
       setIsSearching(true);
       try {
-        const users = await UsersAPI.search(q);
+        const users = await OrganizationsAPI.searchMembers(organizationId, q);
         setResults(users);
         setShowDropdown(true);
       } catch {
@@ -51,7 +63,7 @@ const ContributorSearch = ({ value, onChange, onUserSelect, ...props }: Props) =
     }, 300);
 
     return () => clearTimeout(debounceTimer);
-  }, [value]);
+  }, [organizationId, value]);
 
   useEffect(() => {
     setSelectedIndex(-1);
@@ -59,9 +71,8 @@ const ContributorSearch = ({ value, onChange, onUserSelect, ...props }: Props) =
 
   const handleSelectUser = (user: User) => {
     setShowDropdown(false);
-    const idf = user.username ?? user.email;
-    onChange(idf);
-    if (onUserSelect) onUserSelect(idf);
+    onChange(user.email);
+    if (onUserSelect) onUserSelect(user.email);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -85,7 +96,6 @@ const ContributorSearch = ({ value, onChange, onUserSelect, ...props }: Props) =
       }
     }
 
-    // Defer down to external listeners like CreateProjectDialog native submission loops
     if (props.onKeyDown) {
       props.onKeyDown(e);
     }
@@ -94,8 +104,8 @@ const ContributorSearch = ({ value, onChange, onUserSelect, ...props }: Props) =
   return (
     <div className="relative flex-1" ref={dropdownRef}>
       <Input
-        type="text"
-        placeholder="Search by name, email or username"
+        type="email"
+        placeholder="Enter email address to invite"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onFocus={() => {
@@ -129,9 +139,7 @@ const ContributorSearch = ({ value, onChange, onUserSelect, ...props }: Props) =
                 </Avatar>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium truncate">{u.name}</p>
-                  <p className="text-xs text-muted-foreground truncate">
-                    {u.username ? `@${u.username}` : u.email}
-                  </p>
+                  <p className="text-xs text-muted-foreground truncate">{u.email}</p>
                 </div>
               </li>
             ))}

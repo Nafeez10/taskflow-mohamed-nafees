@@ -1,20 +1,31 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useSWRConfig } from 'swr';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-
 import { AuthAPI } from '@/api/routes/AuthAPI';
+import { InvitationsAPI } from '@/api/routes/InvitationsAPI';
 import InputContainer from '@/components/ui/InputContainer';
 import { useAuth } from '@/context/AuthContext';
 import { registerSchema } from '@/schemas/auth';
+import { extractErrorMessage } from '@/utils/error';
+import { buildLoginPath, buildVerifyEmailPath, sanitizeRedirectPath } from '@/utils/redirect';
 import { CheckSquare } from 'lucide-react';
+import { toast } from 'sonner';
 
 type FormData = import('zod').infer<typeof registerSchema>;
 
 const RegisterPage = () => {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { mutate: globalMutate } = useSWRConfig();
+  const inviteToken = searchParams.get('inviteToken') ?? '';
+  const redirect = sanitizeRedirectPath(searchParams.get('redirect'));
+  const prefilledEmail = searchParams.get('email') ?? '';
+
   const [serverError, setServerError] = useState('');
   const { login } = useAuth();
 
@@ -22,13 +33,52 @@ const RegisterPage = () => {
     control,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<FormData>({ resolver: zodResolver(registerSchema) });
+  } = useForm<FormData>({
+    resolver: zodResolver(registerSchema),
+    defaultValues: {
+      name: '',
+      username: '',
+      email: prefilledEmail,
+      password: '',
+    },
+  });
 
   const onSubmit = async (data: FormData) => {
     setServerError('');
     try {
-      const res = await AuthAPI.register(data);
-      login(res.token, res.user);
+      const res = await AuthAPI.register({
+        ...data,
+        ...(inviteToken ? { inviteToken } : {}),
+      });
+      login(res.accessToken, res.user);
+
+      if (!res.user.email_verified) {
+        navigate(buildVerifyEmailPath({ redirect, inviteToken }), { replace: true });
+        return;
+      }
+
+      if (inviteToken) {
+        try {
+          const accepted = await InvitationsAPI.acceptByToken(inviteToken);
+          await Promise.all([
+            globalMutate('/invitations/mine'),
+            globalMutate('/organizations'),
+          ]);
+          toast.success(`Joined "${accepted.project.name}" in ${accepted.organization.name}`);
+          navigate(`/orgs/${accepted.organization.id}/projects/${accepted.project.id}`, {
+            replace: true,
+          });
+          return;
+        } catch (err) {
+          toast.error(extractErrorMessage(err, 'Account created, but invite acceptance failed'));
+          navigate(`/invites/accept?token=${encodeURIComponent(inviteToken)}`, {
+            replace: true,
+          });
+          return;
+        }
+      }
+
+      navigate(redirect || '/organizations', { replace: true });
     } catch {
       setServerError('Registration failed. Email or Username may already be in use.');
     }
@@ -42,7 +92,11 @@ const RegisterPage = () => {
             <CheckSquare className="h-8 w-8" />
           </div>
           <CardTitle className="text-2xl">Create Account</CardTitle>
-          <CardDescription>Get started with TaskFlow</CardDescription>
+          <CardDescription>
+            {inviteToken
+              ? 'Create your account to accept the project invitation'
+              : 'Get started with TaskFlow'}
+          </CardDescription>
         </CardHeader>
 
         <CardContent>
@@ -78,6 +132,7 @@ const RegisterPage = () => {
                     type="email"
                     placeholder="you@example.com"
                     autoComplete="email"
+                    readOnly={Boolean(prefilledEmail && inviteToken)}
                   />
                 </InputContainer>
               )}
@@ -88,7 +143,12 @@ const RegisterPage = () => {
               name="password"
               render={({ field }) => (
                 <InputContainer title="Password" error={errors.password?.message}>
-                  <Input {...field} id="reg-password" type="password" autoComplete="new-password" />
+                  <Input
+                    {...field}
+                    id="reg-password"
+                    type="password"
+                    autoComplete="new-password"
+                  />
                 </InputContainer>
               )}
             />
@@ -96,13 +156,20 @@ const RegisterPage = () => {
             {serverError && <p className="text-sm text-destructive text-center">{serverError}</p>}
 
             <Button type="submit" className="w-full" disabled={isSubmitting}>
-              {isSubmitting ? 'Creating account…' : 'Create Account'}
+              {isSubmitting
+                ? 'Creating account…'
+                : inviteToken
+                  ? 'Create Account & Join'
+                  : 'Create Account'}
             </Button>
           </form>
 
           <p className="text-center text-sm text-muted-foreground mt-4">
             Already have an account?{' '}
-            <Link to="/login" className="underline text-foreground">
+            <Link
+              to={buildLoginPath({ redirect, inviteToken })}
+              className="underline text-foreground"
+            >
               Sign in
             </Link>
           </p>

@@ -1,4 +1,4 @@
-import type { User } from '@/types';
+import type { ProjectPermission, ProjectRoleLabel, ProjectRolePreset, User } from '@/types';
 
 export interface CreateProjectPayload {
   name: string;
@@ -7,20 +7,27 @@ export interface CreateProjectPayload {
 
 export interface UpdateProjectPayload {
   name?: string;
-  description?: string;
-}
-
-export interface AddContributorPayload {
-  identifier: string;
+  description?: string | null;
 }
 
 export interface AddColumnPayload {
   name: string;
 }
 
+export interface UpdateProjectMemberPermissionsPayload {
+  preset?: ProjectRolePreset;
+  permissions?: ProjectPermission[];
+}
+
+export interface ContributorMemberPayload extends User {
+  role_label: ProjectRoleLabel;
+  permissions: ProjectPermission[];
+  joined_at: string;
+}
+
 export interface ProjectMembersResponse {
-  owner: User;
-  contributors: User[];
+  owner: ContributorMemberPayload;
+  contributors: ContributorMemberPayload[];
 }
 
 export interface ProjectListResponse {

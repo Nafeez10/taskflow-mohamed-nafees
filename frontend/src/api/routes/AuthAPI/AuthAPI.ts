@@ -1,14 +1,17 @@
-import useSWR from 'swr';
+import axios from 'axios';
 import axiosInstance from '@/api/axios/axiosInstance';
-import { swrFetcher } from '@/api/swrFetcher';
-import { StorageKeys } from '@/enum/StorageKeys';
 import type {
+  AuthLoginResponse,
+  AuthMeResponse,
+  AuthRegisterResponse,
   LoginPayload,
   RegisterPayload,
-  AuthLoginResponse,
-  AuthRegisterResponse,
-  AuthMeResponse,
+  ResendVerificationResponse,
+  VerificationStatusResponse,
+  VerifyEmailResponse,
 } from './types';
+
+const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000';
 
 export const AuthAPI = {
   login: (data: LoginPayload) =>
@@ -18,15 +21,40 @@ export const AuthAPI = {
     axiosInstance
       .post<AuthRegisterResponse>('/auth/register', data)
       .then((response) => response.data),
-};
 
-export const useCurrentUser = () => {
-  const token = localStorage.getItem(StorageKeys.TOKEN);
-  const { data, error, isLoading, mutate } = useSWR<AuthMeResponse>(
-    token ? '/auth/me' : null,
-    swrFetcher,
-  );
-  return { user: data ?? null, error, isLoading, mutate };
+  refresh: () =>
+    axios
+      .post<AuthLoginResponse>(
+        `${BASE_URL}/auth/refresh`,
+        {},
+        {
+          withCredentials: true,
+          headers: {
+            'Content-Type': 'application/json',
+            'X-TaskFlow-Client': 'web',
+          },
+        },
+      )
+      .then((response) => response.data),
+
+  logout: () => axiosInstance.post('/auth/logout').then(() => undefined),
+
+  me: () => axiosInstance.get<AuthMeResponse>('/auth/me').then((response) => response.data),
+
+  verifyEmail: (token: string) =>
+    axiosInstance
+      .post<VerifyEmailResponse>('/auth/verify-email', { token })
+      .then((response) => response.data),
+
+  getVerificationStatus: () =>
+    axiosInstance
+      .get<VerificationStatusResponse>('/auth/verification-status')
+      .then((response) => response.data),
+
+  resendVerification: () =>
+    axiosInstance
+      .post<ResendVerificationResponse>('/auth/resend-verification')
+      .then((response) => response.data),
 };
 
 export type {
@@ -35,4 +63,7 @@ export type {
   AuthLoginResponse,
   AuthRegisterResponse,
   AuthMeResponse,
+  VerifyEmailResponse,
+  VerificationStatusResponse,
+  ResendVerificationResponse,
 };

@@ -7,7 +7,6 @@ import { formatDate, isOverdue } from '@/utils/date';
 import { cn } from '@/lib/utils';
 import type { Task, User } from '@/types';
 import { Pencil, Trash2, Calendar, GripVertical } from 'lucide-react';
-
 import { TASK_PRIORITY_STYLES } from '@/constants/tasks';
 import { getInitials } from '@/utils/user';
 
@@ -16,23 +15,34 @@ const MAX_VISIBLE_AVATARS = 2;
 interface Props {
   task: Task;
   assignees: User[];
+  canEdit: boolean;
+  canAssign: boolean;
+  canDelete: boolean;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
-  /** When true, the card is rendered inside DragOverlay — drag behavior is disabled */
   isDragOverlay?: boolean;
 }
 
-const KanbanTaskCard = ({ task, assignees, onEdit, onDelete, isDragOverlay = false }: Props) => {
+const KanbanTaskCard = ({
+  task,
+  assignees,
+  canEdit,
+  canAssign,
+  canDelete,
+  onEdit,
+  onDelete,
+  isDragOverlay = false,
+}: Props) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
     data: { type: 'Task', task },
-    disabled: isDragOverlay,
+    disabled: isDragOverlay || !canEdit,
   });
 
   const overdue = isOverdue(task.due_date) && task.status !== 'done';
-
   const visibleAssignees = assignees.slice(0, MAX_VISIBLE_AVATARS);
   const overflowCount = assignees.length - MAX_VISIBLE_AVATARS;
+  const canOpenSheet = canEdit || canAssign;
 
   const style: CSSProperties | undefined = isDragOverlay
     ? undefined
@@ -45,62 +55,66 @@ const KanbanTaskCard = ({ task, assignees, onEdit, onDelete, isDragOverlay = fal
   return (
     <div
       ref={setNodeRef}
-      {...attributes}
-      {...listeners}
+      {...(canEdit ? attributes : {})}
+      {...(canEdit ? listeners : {})}
       style={style}
       className={cn(
         'bg-card border rounded-lg p-3 space-y-2 group',
         'hover:shadow-sm transition-shadow',
-        'cursor-grab active:cursor-grabbing',
+        canEdit ? 'cursor-grab active:cursor-grabbing' : 'cursor-default',
         isDragOverlay && 'shadow-lg rotate-1 cursor-grabbing',
         isDragging && 'cursor-grabbing',
       )}
     >
-      {/* Header row: title + actions */}
       <div className="flex items-start gap-1.5 min-h-[1.5rem]">
-        {/* Visual drag indicator (Static) */}
-        <GripVertical className="mt-0.5 shrink-0 h-3.5 w-3.5 text-muted-foreground/30 opacity-0 group-hover:opacity-100 transition-opacity" />
+        {canEdit && (
+          <GripVertical className="mt-0.5 shrink-0 h-3.5 w-3.5 text-muted-foreground/30 opacity-0 group-hover:opacity-100 transition-opacity" />
+        )}
 
-        {/* Title */}
         <p
-          onClick={() => onEdit(task)}
-          className="flex-1 cursor-pointer text-sm font-medium leading-snug hover:underline"
+          onClick={() => canOpenSheet && onEdit(task)}
+          className={cn(
+            'flex-1 text-sm font-medium leading-snug',
+            canOpenSheet && 'cursor-pointer hover:underline',
+          )}
         >
           {task.title}
         </p>
 
-        {/* Action buttons — visible on hover */}
-        <div className="flex shrink-0 gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-5 w-5"
-            onClick={() => onEdit(task)}
-            aria-label="Edit task"
-          >
-            <Pencil className="h-3 w-3" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-5 w-5 text-destructive hover:text-destructive"
-            onClick={() => onDelete(task)}
-            aria-label="Delete task"
-          >
-            <Trash2 className="h-3 w-3" />
-          </Button>
-        </div>
+        {(canOpenSheet || canDelete) && (
+          <div className="flex shrink-0 gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+            {canOpenSheet && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-5 w-5"
+                onClick={() => onEdit(task)}
+                aria-label="Edit task"
+              >
+                <Pencil className="h-3 w-3" />
+              </Button>
+            )}
+            {canDelete && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-5 w-5 text-destructive hover:text-destructive"
+                onClick={() => onDelete(task)}
+                aria-label="Delete task"
+              >
+                <Trash2 className="h-3 w-3" />
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Description */}
       {task.description && (
         <p className="text-xs text-muted-foreground line-clamp-2 pl-5">{task.description}</p>
       )}
 
-      {/* Badges + metadata row */}
       <div className="flex items-center justify-between gap-2 pl-5">
         <div className="flex items-center gap-1.5 flex-wrap">
-          {/* Priority badge */}
           <div
             className={cn(
               'px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider',
@@ -110,7 +124,6 @@ const KanbanTaskCard = ({ task, assignees, onEdit, onDelete, isDragOverlay = fal
             {task.priority}
           </div>
 
-          {/* Due date */}
           {task.due_date && (
             <span
               className={cn(
@@ -124,7 +137,6 @@ const KanbanTaskCard = ({ task, assignees, onEdit, onDelete, isDragOverlay = fal
           )}
         </div>
 
-        {/* Assignee avatars */}
         {assignees.length > 0 && (
           <AvatarGroup className="shrink-0">
             {visibleAssignees.map((user) => (

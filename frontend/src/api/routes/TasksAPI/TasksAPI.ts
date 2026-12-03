@@ -42,11 +42,11 @@ export const useTasks = (projectId: string | undefined, filters?: TaskFilterPayl
   };
 };
 
-export const useMyTasks = () => {
-  const { data, error, isLoading, mutate } = useSWR<MyTaskListResponse>(
-    '/tasks/mine',
-    swrFetcher,
-  );
+export const useMyTasks = (organizationId?: string) => {
+  const key = organizationId
+    ? `/tasks/mine?organizationId=${encodeURIComponent(organizationId)}`
+    : '/tasks/mine';
+  const { data, error, isLoading, mutate } = useSWR<MyTaskListResponse>(key, swrFetcher);
 
   return {
     tasks: data?.tasks ?? [],

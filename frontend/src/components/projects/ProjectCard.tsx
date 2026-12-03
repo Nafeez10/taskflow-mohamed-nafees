@@ -7,20 +7,19 @@ import { ArrowRight } from 'lucide-react';
 
 interface Props {
   project: Project;
-  /** True when the current user is a contributor rather than the owner */
   isContributor?: boolean;
 }
 
 const ProjectCard = ({ project, isContributor = false }: Props) => (
-  <Link to={`/projects/${project.id}`} className="block h-full">
+  <Link to={`/orgs/${project.organization_id}/projects/${project.id}`} className="block h-full">
     <Card className="hover:shadow-md transition-shadow cursor-pointer h-full flex flex-col">
       <CardHeader className="flex-1">
         <div className="flex items-start justify-between gap-2">
           <CardTitle className="text-base leading-snug">{project.name}</CardTitle>
 
           {isContributor && (
-            <Badge variant="secondary" className="text-xs shrink-0">
-              Contributor
+            <Badge variant="secondary" className="text-xs shrink-0 capitalize">
+              {project.role_label ?? 'Contributor'}
             </Badge>
           )}
         </div>

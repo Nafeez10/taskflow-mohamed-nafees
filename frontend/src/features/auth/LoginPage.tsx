@@ -1,20 +1,24 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-
 import { AuthAPI } from '@/api/routes/AuthAPI';
 import InputContainer from '@/components/ui/InputContainer';
 import { useAuth } from '@/context/AuthContext';
 import { loginSchema } from '@/schemas/auth';
+import { buildRegisterPath, buildVerifyEmailPath, sanitizeRedirectPath } from '@/utils/redirect';
 import { CheckSquare } from 'lucide-react';
 
 type FormData = import('zod').infer<typeof loginSchema>;
 
 const LoginPage = () => {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const redirect = sanitizeRedirectPath(searchParams.get('redirect'));
+
   const [serverError, setServerError] = useState('');
   const { login } = useAuth();
 
@@ -22,13 +26,21 @@ const LoginPage = () => {
     control,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<FormData>({ resolver: zodResolver(loginSchema) });
+  } = useForm<FormData>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { emailOrUsername: '', password: '' },
+  });
 
   const onSubmit = async (data: FormData) => {
     setServerError('');
     try {
       const res = await AuthAPI.login(data);
-      login(res.token, res.user);
+      login(res.accessToken, res.user);
+      if (!res.user.email_verified) {
+        navigate(buildVerifyEmailPath({ redirect }), { replace: true });
+        return;
+      }
+      navigate(redirect || '/organizations', { replace: true });
     } catch {
       setServerError('Invalid email/username or password');
     }
@@ -82,7 +94,7 @@ const LoginPage = () => {
 
           <p className="text-center text-sm text-muted-foreground mt-4">
             Don&apos;t have an account?{' '}
-            <Link to="/register" className="underline text-foreground">
+            <Link to={buildRegisterPath(redirect)} className="underline text-foreground">
               Register
             </Link>
           </p>

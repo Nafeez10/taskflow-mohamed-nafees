@@ -1,28 +1,36 @@
 import useSWR from 'swr';
 import axiosInstance from '@/api/axios/axiosInstance';
 import { swrFetcher } from '@/api/swrFetcher';
-import type { Project, ProjectColumn, ProjectMember, User } from '@/types';
+import type { Project, ProjectColumn, ProjectMember } from '@/types';
 import type {
-  CreateProjectPayload,
-  UpdateProjectPayload,
-  AddContributorPayload,
   AddColumnPayload,
-  ProjectMembersResponse,
+  ContributorMemberPayload,
+  CreateProjectPayload,
   ProjectListResponse,
+  ProjectMembersResponse,
+  UpdateProjectMemberPermissionsPayload,
+  UpdateProjectPayload,
 } from './types';
 
 export const ProjectsAPI = {
-  create: (data: CreateProjectPayload) =>
-    axiosInstance.post<Project>('/projects', data).then((response) => response.data),
+  createInOrganization: (orgId: string, data: CreateProjectPayload) =>
+    axiosInstance
+      .post<Project>(`/organizations/${orgId}/projects`, data)
+      .then((response) => response.data),
 
   update: (id: string, data: UpdateProjectPayload) =>
     axiosInstance.patch<Project>(`/projects/${id}`, data).then((response) => response.data),
 
-  delete: (id: string) => axiosInstance.delete(`/projects/${id}`).then((response) => response.data),
+  delete: (id: string) =>
+    axiosInstance.delete(`/projects/${id}`).then((response) => response.data),
 
-  addContributor: (projectId: string, payload: AddContributorPayload) =>
+  updateMemberPermissions: (
+    projectId: string,
+    userId: string,
+    payload: UpdateProjectMemberPermissionsPayload,
+  ) =>
     axiosInstance
-      .post<User>(`/projects/${projectId}/contributors`, payload)
+      .patch<ContributorMemberPayload>(`/projects/${projectId}/members/${userId}/permissions`, payload)
       .then((response) => response.data),
 
   removeContributor: (projectId: string, userId: string) =>
@@ -41,8 +49,11 @@ export const ProjectsAPI = {
       .then((response) => response.data),
 };
 
-export const useProjects = () => {
-  const { data, error, isLoading, mutate } = useSWR<ProjectListResponse>('/projects', swrFetcher);
+export const useProjects = (orgId: string | undefined) => {
+  const { data, error, isLoading, mutate } = useSWR<ProjectListResponse>(
+    orgId ? `/organizations/${orgId}/projects` : null,
+    swrFetcher,
+  );
   return {
     projects: data?.projects ?? [],
     error,
@@ -80,8 +91,9 @@ export const useProjectMembers = (projectId: string | undefined) => {
 export type {
   CreateProjectPayload,
   UpdateProjectPayload,
-  AddContributorPayload,
   AddColumnPayload,
+  UpdateProjectMemberPermissionsPayload,
+  ContributorMemberPayload,
   ProjectMembersResponse,
   ProjectListResponse,
 };

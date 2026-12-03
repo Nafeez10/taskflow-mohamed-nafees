@@ -15,119 +15,126 @@ import InputContainer from '@/components/ui/InputContainer';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { ProjectsAPI } from '@/api/routes/ProjectsAPI';
-import { UsersAPI } from '@/api/routes/UsersAPI';
+import { InvitationsAPI } from '@/api/routes/InvitationsAPI';
 import ContributorSearch from '@/components/projects/ContributorSearch';
 import type { KeyedMutator } from 'swr';
-import type { Project, User } from '@/types';
-import { X, UserPlus, Loader2 } from 'lucide-react';
+import type { Project, ProjectRolePreset } from '@/types';
+import { X, MailPlus } from 'lucide-react';
 import { toast } from 'sonner';
-
 import { projectSchema } from '@/schemas/project';
 import { extractErrorMessage } from '@/utils/error';
 
 type FormData = import('zod').infer<typeof projectSchema>;
 
+interface PendingInviteDraft {
+  email: string;
+  preset: ProjectRolePreset;
+}
+
 type Props = {
   open: boolean;
   onClose: () => void;
+  orgId: string;
   mutate: KeyedMutator<{ projects: Project[] }>;
 };
 
-const CreateProjectDialog = ({ open, onClose, mutate }: Props) => {
+const CreateProjectDialog = ({ open, onClose, orgId, mutate }: Props) => {
   const [serverError, setServerError] = useState('');
-
-  // Pending contributors — validated against the API before submission
-  const [pendingContributors, setPendingContributors] = useState<User[]>([]);
-  const [contributorEmail, setContributorEmail] = useState('');
-  const [contributorError, setContributorError] = useState('');
-  const [isLookingUp, setIsLookingUp] = useState(false);
+  const [pendingInvites, setPendingInvites] = useState<PendingInviteDraft[]>([]);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [invitePreset, setInvitePreset] = useState<ProjectRolePreset>('EDITOR');
+  const [inviteError, setInviteError] = useState('');
 
   const {
     control,
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm<FormData>({ resolver: zodResolver(projectSchema) });
+  } = useForm<FormData>({
+    resolver: zodResolver(projectSchema),
+    defaultValues: { name: '', description: '' },
+  });
 
-  const handleAddPendingContributor = async (identifier: string) => {
-    if (!identifier) return;
+  const handleAddPendingInvite = (rawEmail: string) => {
+    const email = rawEmail.trim().toLowerCase();
+    if (!email) return;
 
-    setContributorError('');
-    setIsLookingUp(true);
-
-    try {
-      const user = await UsersAPI.lookup(identifier);
-
-      if (pendingContributors.some((c) => c.id === user.id)) {
-        setContributorError('Already added to this project');
-        return;
-      }
-
-      setPendingContributors((prev) => [...prev, user]);
-      setContributorEmail('');
-    } catch (err) {
-      setContributorError(extractErrorMessage(err, 'No TaskFlow account found for this identity'));
-    } finally {
-      setIsLookingUp(false);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setInviteError('Enter a valid email address');
+      return;
     }
+
+    if (pendingInvites.some((i) => i.email === email)) {
+      setInviteError('Already queued for invitation');
+      return;
+    }
+
+    setPendingInvites((prev) => [...prev, { email, preset: invitePreset }]);
+    setInviteEmail('');
+    setInviteError('');
   };
 
-  const handleRemovePendingContributor = (userId: string) => {
-    setPendingContributors((prev) => prev.filter((c) => c.id !== userId));
+  const handleRemovePendingInvite = (email: string) => {
+    setPendingInvites((prev) => prev.filter((i) => i.email !== email));
   };
 
   const onSubmit = async (data: FormData) => {
     setServerError('');
 
     try {
-      const project = await ProjectsAPI.create(data);
+      const project = await ProjectsAPI.createInOrganization(orgId, data);
 
-      // Attempt to add all pending contributors; track any failures
       const failedEmails: string[] = [];
-      for (const contributor of pendingContributors) {
+      for (const inv of pendingInvites) {
         try {
-          await ProjectsAPI.addContributor(project.id, {
-            identifier: contributor.username || contributor.email,
-          });
+          await InvitationsAPI.createForProject(project.id, inv);
         } catch {
-          failedEmails.push(contributor.email);
+          failedEmails.push(inv.email);
         }
       }
 
       await mutate();
 
       if (failedEmails.length > 0) {
-        toast.warning(`Project created, but failed to add: ${failedEmails.join(', ')}`);
+        toast.warning(`Project created, but failed to invite: ${failedEmails.join(', ')}`);
+      } else if (pendingInvites.length > 0) {
+        toast.success('Project created and invitations sent');
       } else {
         toast.success('Project created');
       }
 
       handleClose();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Something went wrong';
-      setServerError(msg);
+      setServerError(extractErrorMessage(err, 'Failed to create project'));
     }
   };
 
   const handleClose = () => {
     reset();
     setServerError('');
-    setPendingContributors([]);
-    setContributorEmail('');
-    setContributorError('');
+    setPendingInvites([]);
+    setInviteEmail('');
+    setInvitePreset('EDITOR');
+    setInviteError('');
     onClose();
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
+    <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Create Project</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          {/* Name */}
           <Controller
             control={control}
             name="name"
@@ -138,7 +145,6 @@ const CreateProjectDialog = ({ open, onClose, mutate }: Props) => {
             )}
           />
 
-          {/* Description */}
           <Controller
             control={control}
             name="description"
@@ -151,28 +157,29 @@ const CreateProjectDialog = ({ open, onClose, mutate }: Props) => {
 
           <Separator />
 
-          {/* Contributors */}
           <div className="space-y-2">
-            <Label>Add Contributors</Label>
+            <Label>Invite Contributors (Optional)</Label>
             <p className="text-xs text-muted-foreground">
-              Invite teammates by their TaskFlow email address.
+              Send email invitations. Unregistered teammates can sign up first and join directly.
             </p>
 
-            {/* Pending contributors chips */}
-            {pendingContributors.length > 0 && (
+            {pendingInvites.length > 0 && (
               <div className="flex flex-wrap gap-1.5 pt-1">
-                {pendingContributors.map((contributor) => (
+                {pendingInvites.map((inv) => (
                   <Badge
-                    key={contributor.id}
+                    key={inv.email}
                     variant="secondary"
                     className="flex items-center gap-1 pr-1"
                   >
-                    {contributor.name}
+                    <span>{inv.email}</span>
+                    <span className="text-[10px] text-muted-foreground lowercase">
+                      ({inv.preset})
+                    </span>
                     <button
                       type="button"
-                      onClick={() => handleRemovePendingContributor(contributor.id)}
+                      onClick={() => handleRemovePendingInvite(inv.email)}
                       className="ml-0.5 rounded-full hover:bg-muted-foreground/20 p-0.5 cursor-pointer"
-                      aria-label={`Remove ${contributor.name}`}
+                      aria-label={`Remove ${inv.email}`}
                     >
                       <X className="h-2.5 w-2.5" />
                     </button>
@@ -181,42 +188,53 @@ const CreateProjectDialog = ({ open, onClose, mutate }: Props) => {
               </div>
             )}
 
-            {/* Email input + lookup */}
             <div className="flex gap-2">
               <ContributorSearch
-                value={contributorEmail}
+                organizationId={orgId}
+                value={inviteEmail}
                 onChange={(val) => {
-                  setContributorEmail(val);
-                  setContributorError('');
+                  setInviteEmail(val);
+                  setInviteError('');
                 }}
-                onUserSelect={(val) => handleAddPendingContributor(val)}
+                onUserSelect={(email) => handleAddPendingInvite(email)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
-                    handleAddPendingContributor(contributorEmail);
+                    handleAddPendingInvite(inviteEmail);
                   }
                 }}
-                disabled={isLookingUp}
               />
+              <Select
+                value={invitePreset}
+                onValueChange={(v) => {
+                  if (v === 'MAINTAINER' || v === 'EDITOR' || v === 'VIEWER') {
+                    setInvitePreset(v);
+                  }
+                }}
+              >
+                <SelectTrigger className="w-28">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="EDITOR">Editor</SelectItem>
+                  <SelectItem value="MAINTAINER">Maintainer</SelectItem>
+                  <SelectItem value="VIEWER">Viewer</SelectItem>
+                </SelectContent>
+              </Select>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={!contributorEmail.trim() || isLookingUp}
-                onClick={() => handleAddPendingContributor(contributorEmail)}
+                disabled={!inviteEmail.trim()}
+                onClick={() => handleAddPendingInvite(inviteEmail)}
               >
-                {isLookingUp ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <UserPlus className="h-4 w-4" />
-                )}
+                <MailPlus className="h-4 w-4" />
               </Button>
             </div>
 
-            {contributorError && <p className="text-xs text-destructive">{contributorError}</p>}
+            {inviteError && <p className="text-xs text-destructive">{inviteError}</p>}
           </div>
 
-          {/* Server error */}
           {serverError && <p className="text-sm text-destructive">{serverError}</p>}
 
           <DialogFooter>

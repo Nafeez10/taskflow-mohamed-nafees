@@ -31,9 +31,12 @@ interface Props {
   columns: ProjectColumn[];
   tasks: Task[];
   projectMembers: ProjectMember[];
-  isOwner: boolean;
+  canManageColumns: boolean;
+  canCreateTask: boolean;
+  canEditTask: boolean;
+  canAssignTask: boolean;
+  canDeleteTask: boolean;
   mutateTasks: KeyedMutator<{ tasks: Task[] }>;
-  /** Called after a column is added or deleted so the parent can refetch the project */
   onColumnsChange: () => void;
 }
 
@@ -42,12 +45,15 @@ const KanbanBoard = ({
   columns,
   tasks,
   projectMembers,
-  isOwner,
+  canManageColumns,
+  canCreateTask,
+  canEditTask,
+  canAssignTask,
+  canDeleteTask,
   mutateTasks,
   onColumnsChange,
 }: Props) => {
   const [localTasks, setLocalTasks] = useState<Task[]>(tasks);
-
   const isDraggingRef = useRef(false);
 
   useEffect(() => {
@@ -66,8 +72,10 @@ const KanbanBoard = ({
 
   const openAddTask = (columnId: string) => setSheetState({ open: true, columnId, editTask: null });
 
-  const openEditTask = (task: Task) =>
+  const openEditTask = (task: Task) => {
+    if (!canEditTask && !canAssignTask) return;
     setSheetState({ open: true, columnId: task.column_id, editTask: task });
+  };
 
   const closeSheet = () => setSheetState((prev) => ({ ...prev, open: false, editTask: null }));
 
@@ -91,7 +99,7 @@ const KanbanBoard = ({
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
-      activationConstraint: { distance: 8 }, // prevent accidental drags on click
+      activationConstraint: { distance: 8 },
     }),
     useSensor(TouchSensor, {
       activationConstraint: { delay: 200, tolerance: 6 },
@@ -99,13 +107,14 @@ const KanbanBoard = ({
   );
 
   const handleDragStart = ({ active }: DragStartEvent) => {
+    if (!canEditTask) return;
     isDraggingRef.current = true;
     const task = localTasks.find((t) => t.id === active.id);
     setActiveTask(task ?? null);
   };
 
   const handleDragOver = ({ active, over }: DragOverEvent) => {
-    if (!over) return;
+    if (!canEditTask || !over) return;
     const activeId = String(active.id);
     const overId = String(over.id);
 
@@ -120,25 +129,25 @@ const KanbanBoard = ({
     setLocalTasks((prev) => {
       const activeIndex = prev.findIndex((t) => t.id === activeId);
       if (activeIndex === -1) return prev;
-      const activeTask = prev[activeIndex];
+      const activeTaskItem = prev[activeIndex];
 
       if (isOverTask) {
         const overIndex = prev.findIndex((t) => t.id === overId);
         if (overIndex === -1) return prev;
         const overTask = prev[overIndex];
 
-        if (activeTask.column_id !== overTask.column_id) {
+        if (activeTaskItem.column_id !== overTask.column_id) {
           const next = [...prev];
-          next[activeIndex] = { ...activeTask, column_id: overTask.column_id };
+          next[activeIndex] = { ...activeTaskItem, column_id: overTask.column_id };
           return arrayMove(next, activeIndex, overIndex);
         }
         return arrayMove(prev, activeIndex, overIndex);
       }
 
       if (isOverColumn) {
-        if (activeTask.column_id !== overId) {
+        if (activeTaskItem.column_id !== overId) {
           const next = [...prev];
-          next[activeIndex] = { ...activeTask, column_id: overId };
+          next[activeIndex] = { ...activeTaskItem, column_id: overId };
           return next;
         }
       }
@@ -150,7 +159,7 @@ const KanbanBoard = ({
     isDraggingRef.current = false;
     setActiveTask(null);
 
-    if (!over) {
+    if (!canEditTask || !over) {
       setLocalTasks(tasks);
       return;
     }
@@ -248,7 +257,7 @@ const KanbanBoard = ({
   };
 
   const handleNewColumnKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') handleAddColumn();
+    if (e.key === 'Enter') void handleAddColumn();
     if (e.key === 'Escape') {
       setAddingColumn(false);
       setNewColumnName('');
@@ -262,7 +271,7 @@ const KanbanBoard = ({
         collisionDetection={closestCenter}
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}
-        onDragEnd={handleDragEnd}
+        onDragEnd={(e) => void handleDragEnd(e)}
       >
         <div className="flex gap-4 overflow-x-auto pb-4 items-start">
           {columns.map((column) => {
@@ -274,7 +283,11 @@ const KanbanBoard = ({
                 column={column}
                 tasks={columnTasks}
                 memberById={memberById}
-                isOwner={isOwner}
+                canManageColumns={canManageColumns}
+                canCreateTask={canCreateTask}
+                canEditTask={canEditTask}
+                canAssignTask={canAssignTask}
+                canDeleteTask={canDeleteTask}
                 onAddTask={openAddTask}
                 onDeleteColumn={handleDeleteColumn}
                 onEditTask={openEditTask}
@@ -283,7 +296,7 @@ const KanbanBoard = ({
             );
           })}
 
-          {isOwner && (
+          {canManageColumns && (
             <div className="shrink-0 w-72">
               {addingColumn ? (
                 <div className="rounded-xl border bg-muted/40 p-3 space-y-2">
@@ -301,7 +314,7 @@ const KanbanBoard = ({
                       size="sm"
                       className="flex-1 h-7 text-xs"
                       disabled={!newColumnName.trim() || isCreatingColumn}
-                      onClick={handleAddColumn}
+                      onClick={() => void handleAddColumn()}
                     >
                       {isCreatingColumn ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Add'}
                     </Button>
@@ -343,6 +356,9 @@ const KanbanBoard = ({
               assignees={(activeTask.assignee_ids ?? [])
                 .map((id) => memberById.get(id))
                 .filter((u): u is User => u !== undefined)}
+              canEdit={canEditTask}
+              canAssign={canAssignTask}
+              canDelete={canDeleteTask}
               onEdit={() => {}}
               onDelete={() => {}}
               isDragOverlay
@@ -359,6 +375,8 @@ const KanbanBoard = ({
         projectMembers={projectMembers}
         columns={columns}
         initialColumnId={sheetState.columnId}
+        canEditFields={sheetState.editTask ? canEditTask : canCreateTask}
+        canAssign={canAssignTask}
         mutate={mutateTasks}
       />
 
