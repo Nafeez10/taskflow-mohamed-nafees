@@ -32,7 +32,7 @@ const resolveHeaderLabel = (pathname: string, orgName?: string): string => {
   if (pathname.includes('/projects')) {
     return orgName ? `${orgName} · Projects` : 'Projects';
   }
-  return 'TaskFlow';
+  return 'TaskSetter';
 };
 
 const DashboardLayout = () => {
@@ -98,7 +98,7 @@ const DashboardLayout = () => {
               className="flex lg:hidden items-center gap-1.5 font-semibold text-sm shrink-0"
             >
               <CheckSquare className="h-4 w-4" />
-              <span>TaskFlow</span>
+              <span>TaskSetter</span>
             </Link>
 
             <span className="hidden lg:block text-sm font-medium text-muted-foreground truncate">

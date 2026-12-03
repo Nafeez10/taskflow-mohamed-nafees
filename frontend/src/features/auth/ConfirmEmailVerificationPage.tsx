@@ -63,7 +63,7 @@ const ConfirmEmailVerificationPage = () => {
       <Card className="w-full max-w-md">
         <CardHeader className="text-center space-y-1">
           <CardTitle className="text-xl">Email Verification</CardTitle>
-          <CardDescription>TaskFlow Account Activation</CardDescription>
+          <CardDescription>TaskSetter Account Activation</CardDescription>
         </CardHeader>
 
         <CardContent className="text-center space-y-5">
@@ -87,7 +87,7 @@ const ConfirmEmailVerificationPage = () => {
                 className="w-full"
                 render={<Link to={isAuthenticated ? '/organizations' : '/login'} />}
               >
-                {isAuthenticated ? 'Continue to Organizations' : 'Sign In to TaskFlow'}
+                {isAuthenticated ? 'Continue to Organizations' : 'Sign In to TaskSetter'}
               </Button>
             </div>
           )}

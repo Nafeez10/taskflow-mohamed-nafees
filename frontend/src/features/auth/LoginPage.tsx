@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { AuthAPI } from '@/api/routes/AuthAPI';
 import InputContainer from '@/components/ui/InputContainer';
 import { useAuth } from '@/context/AuthContext';
@@ -53,7 +54,7 @@ const LoginPage = () => {
           <div className="flex justify-center mb-2">
             <CheckSquare className="h-8 w-8" />
           </div>
-          <CardTitle className="text-2xl">TaskFlow</CardTitle>
+          <CardTitle className="text-2xl">TaskSetter</CardTitle>
           <CardDescription>Sign in to your account</CardDescription>
         </CardHeader>
 
@@ -80,7 +81,11 @@ const LoginPage = () => {
               name="password"
               render={({ field }) => (
                 <InputContainer title="Password" error={errors.password?.message}>
-                  <Input {...field} id="password" type="password" autoComplete="current-password" />
+                  <PasswordInput
+                    {...field}
+                    id="password"
+                    autoComplete="current-password"
+                  />
                 </InputContainer>
               )}
             />

@@ -55,7 +55,7 @@ const VerifyEmailPage = () => {
       }
     }
 
-    toast.success('Email verified! Welcome to TaskFlow.');
+    toast.success('Email verified! Welcome to TaskSetter.');
     navigate(redirect || '/organizations', { replace: true });
   }, [globalMutate, inviteToken, navigate, redirect, refreshUser]);
 

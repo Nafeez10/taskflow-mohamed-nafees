@@ -90,7 +90,7 @@ const AcceptInvitePage = () => {
             <Mail className="h-8 w-8 text-primary" />
           </div>
           <CardTitle className="text-xl">Project Contribution Invite</CardTitle>
-          <CardDescription>TaskFlow Workspace Invitation</CardDescription>
+          <CardDescription>TaskSetter Workspace Invitation</CardDescription>
         </CardHeader>
 
         <CardContent className="space-y-5">
@@ -140,7 +140,7 @@ const AcceptInvitePage = () => {
                   {!invite.account_exists ? (
                     <>
                       <p className="text-xs text-muted-foreground text-center">
-                        No TaskFlow account exists for <strong>{invite.invitee_email}</strong> yet.
+                        No TaskSetter account exists for <strong>{invite.invitee_email}</strong> yet.
                         Create your account to enter this organization and project.
                       </p>
                       <Button

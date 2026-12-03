@@ -72,8 +72,8 @@ const AppSidebar = ({ onNavigate }: AppSidebarProps) => {
           onClick={onNavigate}
           className="flex items-center gap-2 font-semibold text-sm text-sidebar-foreground"
         >
-          <CheckSquare className="h-5 w-5 text-sidebar-primary" />
-          <span>TaskFlow</span>
+          <CheckSquare className="h-5 w-5 text-sidebar-foreground" />
+          <span>TaskSetter</span>
         </Link>
       </div>
 

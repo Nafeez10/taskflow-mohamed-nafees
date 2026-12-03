@@ -6,6 +6,7 @@ import { useSWRConfig } from 'swr';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { AuthAPI } from '@/api/routes/AuthAPI';
 import { InvitationsAPI } from '@/api/routes/InvitationsAPI';
 import InputContainer from '@/components/ui/InputContainer';
@@ -95,7 +96,7 @@ const RegisterPage = () => {
           <CardDescription>
             {inviteToken
               ? 'Create your account to accept the project invitation'
-              : 'Get started with TaskFlow'}
+              : 'Get started with TaskSetter'}
           </CardDescription>
         </CardHeader>
 
@@ -143,10 +144,9 @@ const RegisterPage = () => {
               name="password"
               render={({ field }) => (
                 <InputContainer title="Password" error={errors.password?.message}>
-                  <Input
+                  <PasswordInput
                     {...field}
                     id="reg-password"
-                    type="password"
                     autoComplete="new-password"
                   />
                 </InputContainer>
