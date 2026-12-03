@@ -8,6 +8,7 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import ConfirmDialog from '@/components/ui/confirm-dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +38,7 @@ const resolveHeaderLabel = (pathname: string, orgName?: string): string => {
 
 const DashboardLayout = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -59,7 +61,7 @@ const DashboardLayout = () => {
         aria-label="Workspace navigation"
         className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col sticky top-0 h-dvh border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
       >
-        <AppSidebar />
+        <AppSidebar onRequestLogout={() => setLogoutOpen(true)} />
       </aside>
 
       {/* Mobile slide-over navigation drawer */}
@@ -70,7 +72,10 @@ const DashboardLayout = () => {
           className="w-64 p-0 gap-0 bg-sidebar text-sidebar-foreground border-sidebar-border"
         >
           <SheetTitle className="sr-only">Workspace navigation</SheetTitle>
-          <AppSidebar onNavigate={() => setMobileOpen(false)} />
+          <AppSidebar
+            onNavigate={() => setMobileOpen(false)}
+            onRequestLogout={() => setLogoutOpen(true)}
+          />
         </SheetContent>
       </Sheet>
 
@@ -149,7 +154,7 @@ const DashboardLayout = () => {
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  onClick={() => void handleLogout()}
+                  onClick={() => setLogoutOpen(true)}
                   className="text-destructive focus:text-destructive cursor-pointer"
                 >
                   <LogOut className="mr-2 h-4 w-4" />
@@ -164,6 +169,19 @@ const DashboardLayout = () => {
           <Outlet />
         </main>
       </div>
+
+      <ConfirmDialog
+        open={logoutOpen}
+        title="Log out of TaskSetter?"
+        description="Are you sure you want to log out? You will need to sign in again to access your workspaces."
+        confirmLabel="Log out"
+        destructive
+        onCancel={() => setLogoutOpen(false)}
+        onConfirm={() => {
+          setLogoutOpen(false);
+          void handleLogout();
+        }}
+      />
     </div>
   );
 };
