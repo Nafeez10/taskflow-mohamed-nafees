@@ -17,7 +17,6 @@ import TaskFilters from '@/components/tasks/TaskFilters';
 import ContributorManager from '@/components/projects/ContributorManager';
 import EditProjectDialog from '@/components/projects/EditProjectDialog';
 import ConfirmDialog from '@/components/ui/confirm-dialog';
-import Navbar from '@/components/layout/Navbar';
 import type { TaskFilterPayload as Filters } from '@/api/routes/TasksAPI';
 import { hasPermission } from '@/constants/rbac';
 import { getInitials } from '@/utils/user';
@@ -81,27 +80,21 @@ const ProjectDetailPage = () => {
 
   if (projectError) {
     return (
-      <div className="min-h-screen bg-background">
-        <Navbar />
-        <div className="container mx-auto px-4 py-20 text-center text-destructive">
-          Project not found or access denied.{' '}
-          <button
-            onClick={() => navigate(resolvedOrgId ? `/orgs/${resolvedOrgId}/projects` : '/organizations')}
-            className="underline"
-          >
-            Go back
-          </button>
-        </div>
+      <div className="container mx-auto px-4 py-20 text-center text-destructive">
+        Project not found or access denied.{' '}
+        <button
+          onClick={() => navigate(resolvedOrgId ? `/orgs/${resolvedOrgId}/projects` : '/organizations')}
+          className="underline"
+        >
+          Go back
+        </button>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <Navbar />
-
-      <main className="container mx-auto px-4 py-8">
-        <div className="mb-6">
+    <div className="container mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <div className="mb-6">
           <Link
             to={resolvedOrgId ? `/orgs/${resolvedOrgId}/projects` : '/organizations'}
             className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-3"
@@ -245,7 +238,6 @@ const ProjectDetailPage = () => {
             onColumnsChange={() => void mutateProject()}
           />
         )}
-      </main>
 
       {id && resolvedOrgId && (
         <ContributorManager

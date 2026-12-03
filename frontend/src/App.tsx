@@ -4,6 +4,7 @@ import { ThemeProvider } from '@/components/theme-provider';
 import { Toaster } from '@/components/ui/sonner';
 import { AuthProvider } from '@/context/AuthContext';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
+import DashboardLayout from '@/components/layout/DashboardLayout';
 import PageLoader from '@/components/layout/PageLoader';
 
 const LoginPage = lazy(() => import('@/features/auth/LoginPage'));
@@ -13,6 +14,7 @@ const ConfirmEmailVerificationPage = lazy(
   () => import('@/features/auth/ConfirmEmailVerificationPage'),
 );
 const AcceptInvitePage = lazy(() => import('@/features/invitations/AcceptInvitePage'));
+const InvitationsPage = lazy(() => import('@/features/invitations/InvitationsPage'));
 const OrganizationsPage = lazy(() => import('@/features/organizations/OrganizationsPage'));
 const OrganizationSettingsPage = lazy(
   () => import('@/features/organizations/OrganizationSettingsPage'),
@@ -40,12 +42,15 @@ const App = () => (
             <Route path="/invites/accept" element={<AcceptInvitePage />} />
 
             <Route element={<ProtectedRoute />}>
-              <Route path="/organizations" element={<OrganizationsPage />} />
-              <Route path="/orgs/:orgId/projects" element={<ProjectsPage />} />
-              <Route path="/orgs/:orgId/settings" element={<OrganizationSettingsPage />} />
-              <Route path="/orgs/:orgId/projects/:id" element={<ProjectDetailPage />} />
-              <Route path="/orgs/:orgId/projects/:id/settings" element={<ProjectSettingsPage />} />
-              <Route path="/my-tasks" element={<MyTasksPage />} />
+              <Route element={<DashboardLayout />}>
+                <Route path="/organizations" element={<OrganizationsPage />} />
+                <Route path="/invitations" element={<InvitationsPage />} />
+                <Route path="/orgs/:orgId/projects" element={<ProjectsPage />} />
+                <Route path="/orgs/:orgId/settings" element={<OrganizationSettingsPage />} />
+                <Route path="/orgs/:orgId/projects/:id" element={<ProjectDetailPage />} />
+                <Route path="/orgs/:orgId/projects/:id/settings" element={<ProjectSettingsPage />} />
+                <Route path="/my-tasks" element={<MyTasksPage />} />
+              </Route>
             </Route>
 
             <Route path="*" element={<Navigate to="/organizations" replace />} />

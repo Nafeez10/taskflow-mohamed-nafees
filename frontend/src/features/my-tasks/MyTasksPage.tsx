@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useMyTasks } from '@/api/routes/TasksAPI';
 import { useAuth } from '@/context/AuthContext';
-import Navbar from '@/components/layout/Navbar';
 import { Badge } from '@/components/ui/badge';
 import { formatDate, isOverdue } from '@/utils/date';
 import { cn } from '@/lib/utils';
@@ -100,11 +99,8 @@ const MyTasksPage = () => {
   const projectGroups = Object.values(tasksByProject);
 
   return (
-    <div className="min-h-screen bg-background">
-      <Navbar />
-
-      <main className="container mx-auto px-4 py-8">
-        <div className="mb-6">
+    <div className="container mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <div className="mb-6">
           <h1 className="text-2xl font-bold">My Tasks</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             Tasks assigned to {user?.name ?? 'you'} across your organizations and projects
@@ -164,7 +160,6 @@ const MyTasksPage = () => {
             })}
           </div>
         )}
-      </main>
     </div>
   );
 };

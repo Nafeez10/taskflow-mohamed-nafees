@@ -6,7 +6,6 @@ import { useProjects } from '@/api/routes/ProjectsAPI';
 import { useAuth } from '@/context/AuthContext';
 import ProjectCard from '@/components/projects/ProjectCard';
 import CreateProjectDialog from '@/components/projects/CreateProjectDialog';
-import Navbar from '@/components/layout/Navbar';
 import { hasPermission } from '@/constants/rbac';
 import { ChevronLeft, FolderOpen, Plus, Settings } from 'lucide-react';
 
@@ -41,24 +40,18 @@ const ProjectsPage = () => {
 
   if (orgError) {
     return (
-      <div className="min-h-screen bg-background">
-        <Navbar />
-        <div className="container mx-auto px-4 py-20 text-center text-destructive">
-          Organization not found or access denied.{' '}
-          <Link to="/organizations" className="underline">
-            Back to Organizations
-          </Link>
-        </div>
+      <div className="container mx-auto px-4 py-20 text-center text-destructive">
+        Organization not found or access denied.{' '}
+        <Link to="/organizations" className="underline">
+          Back to Organizations
+        </Link>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <Navbar />
-
-      <main className="container mx-auto px-4 py-8">
-        <Link
+    <div className="container mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <Link
           to="/organizations"
           className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-3"
         >
@@ -150,7 +143,6 @@ const ProjectsPage = () => {
             )}
           </div>
         )}
-      </main>
 
       {orgId && (
         <CreateProjectDialog

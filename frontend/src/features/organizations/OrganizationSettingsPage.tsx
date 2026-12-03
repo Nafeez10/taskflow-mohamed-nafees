@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import Navbar from '@/components/layout/Navbar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -149,24 +148,18 @@ const OrganizationSettingsPage = () => {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-background">
-        <Navbar />
-        <div className="container mx-auto px-4 py-20 text-center text-destructive">
-          Organization not found or access denied.{' '}
-          <Link to="/organizations" className="underline">
-            Go back
-          </Link>
-        </div>
+      <div className="container mx-auto px-4 py-20 text-center text-destructive">
+        Organization not found or access denied.{' '}
+        <Link to="/organizations" className="underline">
+          Go back
+        </Link>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <Navbar />
-
-      <main className="container mx-auto px-4 py-8 max-w-4xl space-y-6">
-        <div>
+    <div className="container mx-auto px-4 sm:px-6 py-6 sm:py-8 max-w-4xl space-y-6">
+      <div>
           <Link
             to={orgId ? `/orgs/${orgId}/projects` : '/organizations'}
             className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-3"
@@ -405,7 +398,6 @@ const OrganizationSettingsPage = () => {
             </TabsContent>
           </Tabs>
         )}
-      </main>
 
       <ConfirmDialog
         open={deleteOpen}
