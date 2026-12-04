@@ -25,7 +25,23 @@ export const verifyEmailBodySchema = z.object({
   token: z.string().trim().min(16, 'Verification token is required'),
 });
 
+export const forgotPasswordBodySchema = z.object({
+  email: z.string().trim().email('Invalid email address').max(255),
+});
+
+export const verifyPasswordResetBodySchema = z.object({
+  token: z.string().trim().min(16, 'Reset token is required'),
+});
+
+export const resetPasswordBodySchema = z.object({
+  token: z.string().trim().min(16, 'Reset token is required'),
+  password: z.string().min(8, 'Password must be at least 8 characters').max(128),
+});
+
 export type RegisterInput = z.infer<typeof registerBodySchema>;
 export type LoginInput = z.infer<typeof loginBodySchema>;
 export type VerifyEmailInput = z.infer<typeof verifyEmailBodySchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordBodySchema>;
+export type VerifyPasswordResetInput = z.infer<typeof verifyPasswordResetBodySchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordBodySchema>;
 

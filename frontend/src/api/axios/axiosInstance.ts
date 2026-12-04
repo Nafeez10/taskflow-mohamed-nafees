@@ -49,7 +49,14 @@ axiosInstance.interceptors.request.use((config) => {
   return config;
 });
 
-const PUBLIC_PATH_PREFIXES = ['/login', '/register', '/invites/accept', '/verify-email'];
+const PUBLIC_PATH_PREFIXES = [
+  '/login',
+  '/register',
+  '/invites/accept',
+  '/verify-email',
+  '/forgot-password',
+  '/reset-password',
+];
 
 axiosInstance.interceptors.response.use(
   (response) => response,

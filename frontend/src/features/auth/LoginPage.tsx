@@ -83,13 +83,23 @@ const LoginPage = () => {
               control={control}
               name="password"
               render={({ field }) => (
-                <InputContainer title="Password" error={errors.password?.message}>
-                  <PasswordInput
-                    {...field}
-                    id="password"
-                    autoComplete="current-password"
-                  />
-                </InputContainer>
+                <div className="space-y-1">
+                  <InputContainer title="Password" error={errors.password?.message}>
+                    <PasswordInput
+                      {...field}
+                      id="password"
+                      autoComplete="current-password"
+                    />
+                  </InputContainer>
+                  <div className="flex justify-end">
+                    <Link
+                      to="/forgot-password"
+                      className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2"
+                    >
+                      Forgot password?
+                    </Link>
+                  </div>
+                </div>
               )}
             />
 

@@ -84,5 +84,15 @@ export class PrismaRefreshTokenRepository implements IRefreshTokenRepository {
       data: { revokedAt: new Date() },
     });
   }
+
+  public async revokeAllFamiliesForUser(
+    userId: string,
+    tx?: TransactionContext,
+  ): Promise<void> {
+    await this.client(tx).refreshTokenFamily.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
 }
 

@@ -2,6 +2,7 @@ import type { Logger } from 'pino';
 import type {
   EmailVerificationPayload,
   IEmailSender,
+  PasswordResetEmailPayload,
   ProjectInviteEmailPayload,
 } from '../../shared/email/email-sender.interface.js';
 
@@ -35,6 +36,20 @@ export class ConsoleEmailSender implements IEmailSender {
         expiresAt: payload.expiresAt.toISOString(),
       },
       'Account email verification link dispatched (console fallback)',
+    );
+    await Promise.resolve();
+  }
+
+  public async sendPasswordReset(payload: PasswordResetEmailPayload): Promise<void> {
+    this.log.info(
+      {
+        emailProvider: 'console',
+        toEmail: payload.toEmail,
+        recipientName: payload.recipientName,
+        resetUrl: payload.resetUrl,
+        expiresAt: payload.expiresAt.toISOString(),
+      },
+      'Password reset link dispatched (console fallback)',
     );
     await Promise.resolve();
   }

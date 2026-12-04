@@ -15,6 +15,7 @@ import {
   AuthFacade,
   createAuthRouter,
   PrismaEmailVerificationRepository,
+  PrismaPasswordResetRepository,
   PrismaRefreshTokenRepository,
 } from './modules/auth/index.js';
 import {
@@ -76,6 +77,7 @@ export function buildContainer(): AppContainer {
   const userRepo = new PrismaUserRepository(prisma);
   const refreshTokenRepo = new PrismaRefreshTokenRepository(prisma);
   const emailVerificationRepo = new PrismaEmailVerificationRepository(prisma);
+  const passwordResetRepo = new PrismaPasswordResetRepository(prisma);
   const orgRepo = new PrismaOrganizationRepository(prisma);
   const projectRepo = new PrismaProjectRepository(prisma);
   const columnRepo = new PrismaColumnRepository(prisma);
@@ -93,6 +95,7 @@ export function buildContainer(): AppContainer {
     userWriter: userRepo,
     refreshTokenRepo,
     emailVerificationRepo,
+    passwordResetRepo,
     emailSender,
     frontendUrl: env.FRONTEND_URL,
     passwordHasher,

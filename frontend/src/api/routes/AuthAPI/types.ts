@@ -41,4 +41,27 @@ export interface ResendVerificationResponse {
   retry_after_seconds: number;
 }
 
+export interface ForgotPasswordPayload {
+  email: string;
+}
+
+export interface ForgotPasswordResponse {
+  sent: boolean;
+  message: string;
+}
+
+export interface VerifyPasswordResetResponse {
+  valid: boolean;
+  email: string;
+}
+
+export interface ResetPasswordPayload {
+  token: string;
+  password: string;
+}
+
+export interface ResetPasswordResponse {
+  reset: boolean;
+}
+
 export type AuthMeResponse = User;

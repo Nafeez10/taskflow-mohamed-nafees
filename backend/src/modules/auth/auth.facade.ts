@@ -14,16 +14,26 @@ import type { AuthenticatedUser, RequestMetadata, UserDto } from '../../shared/t
 import { UserMapper, type IUserReader, type IUserWriter } from '../users/index.js';
 import type {
   AuthSessionResult,
+  ForgotPasswordResultDto,
   ResendVerificationResultDto,
+  ResetPasswordResultDto,
   VerificationStatusDto,
   VerifyEmailResultDto,
+  VerifyPasswordResetResultDto,
 } from './auth.types.js';
-import type { LoginInput, RegisterInput } from './auth.validator.js';
+import type { ForgotPasswordInput, LoginInput, RegisterInput } from './auth.validator.js';
 import type { IEmailVerificationRepository } from './email-verification.repository.interface.js';
+import type {
+  IPasswordResetRepository,
+  PasswordResetTokenRecord,
+} from './password-reset.repository.interface.js';
 import type { IRefreshTokenRepository } from './refresh-token.repository.interface.js';
 
 const VERIFICATION_TTL_HOURS = 24;
+const PASSWORD_RESET_TTL_MINUTES = 30;
 const RESEND_COOLDOWN_SECONDS = 60;
+const GENERIC_FORGOT_PASSWORD_MESSAGE =
+  'If an account exists for that email, we sent a password reset link.';
 
 export interface IInviteAutoVerifyReader {
   findByTokenHash(tokenHash: string): Promise<{
@@ -39,6 +49,7 @@ export interface AuthFacadeDeps {
   userWriter: IUserWriter;
   refreshTokenRepo: IRefreshTokenRepository;
   emailVerificationRepo: IEmailVerificationRepository;
+  passwordResetRepo: IPasswordResetRepository;
   emailSender: IEmailSender;
   frontendUrl: string;
   passwordHasher: IPasswordHasher;
@@ -60,9 +71,18 @@ export class AuthFacade {
     return new Date(Date.now() + VERIFICATION_TTL_HOURS * 60 * 60 * 1000);
   }
 
+  private nextPasswordResetExpiry(): Date {
+    return new Date(Date.now() + PASSWORD_RESET_TTL_MINUTES * 60 * 1000);
+  }
+
   private buildVerifyUrl(rawToken: string): string {
     const base = this.deps.frontendUrl.replace(/\/+$/, '');
     return `${base}/verify-email/confirm?token=${encodeURIComponent(rawToken)}`;
+  }
+
+  private buildResetPasswordUrl(rawToken: string): string {
+    const base = this.deps.frontendUrl.replace(/\/+$/, '');
+    return `${base}/reset-password?token=${encodeURIComponent(rawToken)}`;
   }
 
   private computeRetryAfterSeconds(lastCreatedAt: Date | undefined): number {
@@ -379,5 +399,105 @@ export class AuthFacade {
       already_verified: false,
       retry_after_seconds: RESEND_COOLDOWN_SECONDS,
     };
+  }
+
+  private assertPasswordResetTokenUsable(
+    record: PasswordResetTokenRecord | null,
+  ): asserts record is PasswordResetTokenRecord {
+    if (!record) {
+      throw new NotFoundError('Invalid password reset token');
+    }
+    if (record.revokedAt !== null) {
+      throw new AppError(
+        400,
+        'reset_token_superseded',
+        'A newer password reset link was requested. Please use the latest link in your inbox.',
+      );
+    }
+    if (record.usedAt !== null) {
+      throw new AppError(
+        400,
+        'reset_token_used',
+        'This password reset link has already been used.',
+      );
+    }
+    if (record.expiresAt.getTime() <= Date.now()) {
+      throw new AppError(
+        400,
+        'reset_token_expired',
+        'This password reset link has expired. Please request a new one.',
+      );
+    }
+  }
+
+  public async forgotPassword(input: ForgotPasswordInput): Promise<ForgotPasswordResultDto> {
+    const user = await this.deps.userReader.findByEmail(input.email);
+    if (!user) {
+      return { sent: true, message: GENERIC_FORGOT_PASSWORD_MESSAGE };
+    }
+
+    const latest = await this.deps.passwordResetRepo.findLatestForUser(user.id);
+    if (this.computeRetryAfterSeconds(latest?.createdAt) > 0) {
+      return { sent: true, message: GENERIC_FORGOT_PASSWORD_MESSAGE };
+    }
+
+    const rawToken = generateOpaqueToken(32);
+    const expiresAt = this.nextPasswordResetExpiry();
+
+    await this.deps.unitOfWork.runInTransaction(async (tx) => {
+      await this.deps.passwordResetRepo.createReplacingActive(
+        user.id,
+        sha256Hex(rawToken),
+        expiresAt,
+        tx,
+      );
+    });
+
+    await this.deps.emailSender.sendPasswordReset({
+      toEmail: user.email,
+      recipientName: user.name,
+      resetUrl: this.buildResetPasswordUrl(rawToken),
+      expiresAt,
+    });
+
+    return { sent: true, message: GENERIC_FORGOT_PASSWORD_MESSAGE };
+  }
+
+  public async verifyPasswordResetToken(
+    rawToken: string,
+  ): Promise<VerifyPasswordResetResultDto> {
+    const record = await this.deps.passwordResetRepo.findByTokenHash(sha256Hex(rawToken));
+    this.assertPasswordResetTokenUsable(record);
+    return {
+      valid: true,
+      email: record.user.email,
+    };
+  }
+
+  public async resetPassword(
+    rawToken: string,
+    newPassword: string,
+  ): Promise<ResetPasswordResultDto> {
+    const record = await this.deps.passwordResetRepo.findByTokenHash(sha256Hex(rawToken));
+    this.assertPasswordResetTokenUsable(record);
+
+    const passwordHash = await this.deps.passwordHasher.hash(newPassword);
+    const now = new Date();
+
+    await this.deps.unitOfWork.runInTransaction(async (tx) => {
+      const consumed = await this.deps.passwordResetRepo.consumeIfActive(record.id, now, tx);
+      if (!consumed) {
+        throw new AppError(
+          400,
+          'reset_token_used',
+          'This password reset link has already been used.',
+        );
+      }
+
+      await this.deps.userWriter.updatePasswordHash(record.userId, passwordHash, now, tx);
+      await this.deps.refreshTokenRepo.revokeAllFamiliesForUser(record.userId, tx);
+    });
+
+    return { reset: true };
   }
 }

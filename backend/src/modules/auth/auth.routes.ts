@@ -30,6 +30,13 @@ export function createAuthRouter(
     authRateLimiter,
     asyncHandler(controller.resendVerification),
   );
+  router.post('/forgot-password', authRateLimiter, asyncHandler(controller.forgotPassword));
+  router.post(
+    '/reset-password/verify',
+    authRateLimiter,
+    asyncHandler(controller.verifyPasswordReset),
+  );
+  router.post('/reset-password', authRateLimiter, asyncHandler(controller.resetPassword));
 
   return router;
 }

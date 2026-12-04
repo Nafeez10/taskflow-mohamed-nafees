@@ -3,6 +3,7 @@ import type { Logger } from 'pino';
 import type {
   EmailVerificationPayload,
   IEmailSender,
+  PasswordResetEmailPayload,
   ProjectInviteEmailPayload,
 } from '../../shared/email/email-sender.interface.js';
 
@@ -150,6 +151,64 @@ export class MailjetEmailSender implements IEmailSender {
         toEmail: payload.toEmail,
       },
       'Account email verification link sent via Mailjet',
+    );
+  }
+
+  public async sendPasswordReset(payload: PasswordResetEmailPayload): Promise<void> {
+    const safeName = escapeHtml(payload.recipientName);
+    const safeUrl = escapeHtml(payload.resetUrl);
+
+    const body: SendEmailV3_1.Body = {
+      Messages: [
+        {
+          From: {
+            Email: this.config.fromEmail,
+            Name: this.config.fromName,
+          },
+          To: [{ Email: payload.toEmail, Name: payload.recipientName }],
+          Subject: 'Reset your TaskSetter password',
+          TextPart: [
+            `Hi ${payload.recipientName},`,
+            ``,
+            `We received a request to reset your TaskSetter password. Open this link to choose a new password:`,
+            payload.resetUrl,
+            ``,
+            `This link expires on ${payload.expiresAt.toUTCString()}. If you didn't request this, you can safely ignore this email.`,
+          ].join('\n'),
+          HTMLPart: `
+            <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 520px; margin: 0 auto; padding: 24px;">
+              <h2 style="margin: 0 0 12px;">Reset your password</h2>
+              <p style="color: #444; line-height: 1.5;">
+                Hi <strong>${safeName}</strong>, we received a request to reset your TaskSetter password.
+                Click the button below to choose a new password.
+              </p>
+              <p style="margin: 24px 0;">
+                <a href="${safeUrl}" style="background: #111827; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 6px; display: inline-block; font-weight: 600;">
+                  Reset Password
+                </a>
+              </p>
+              <p style="color: #666; font-size: 12px;">
+                Or paste this link into your browser: ${safeUrl}
+              </p>
+              <p style="color: #888; font-size: 12px;">
+                Expires: ${escapeHtml(payload.expiresAt.toUTCString())}. If you didn't request this, ignore this email.
+              </p>
+            </div>
+          `,
+        },
+      ],
+    };
+
+    await this.client
+      .post('send', { version: 'v3.1' })
+      .request<SendEmailV3_1.Response>(body);
+
+    this.log.info(
+      {
+        emailProvider: 'mailjet',
+        toEmail: payload.toEmail,
+      },
+      'Password reset link sent via Mailjet',
     );
   }
 }

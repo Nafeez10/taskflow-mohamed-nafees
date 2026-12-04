@@ -4,9 +4,12 @@ import { requireCurrentUser } from '../../shared/http/async-handler.js';
 import { parseWithSchema } from '../../shared/http/validate.middleware.js';
 import type { AuthFacade } from './auth.facade.js';
 import {
+  forgotPasswordBodySchema,
   loginBodySchema,
   registerBodySchema,
+  resetPasswordBodySchema,
   verifyEmailBodySchema,
+  verifyPasswordResetBodySchema,
 } from './auth.validator.js';
 
 export class AuthController {
@@ -114,6 +117,25 @@ export class AuthController {
   public resendVerification = async (req: Request, res: Response): Promise<void> => {
     const user = requireCurrentUser(req);
     const result = await this.authFacade.resendVerification(user);
+    res.status(200).json(result);
+  };
+
+  public forgotPassword = async (req: Request, res: Response): Promise<void> => {
+    const body = parseWithSchema(forgotPasswordBodySchema, req.body);
+    const result = await this.authFacade.forgotPassword(body);
+    res.status(200).json(result);
+  };
+
+  public verifyPasswordReset = async (req: Request, res: Response): Promise<void> => {
+    const { token } = parseWithSchema(verifyPasswordResetBodySchema, req.body);
+    const result = await this.authFacade.verifyPasswordResetToken(token);
+    res.status(200).json(result);
+  };
+
+  public resetPassword = async (req: Request, res: Response): Promise<void> => {
+    const { token, password } = parseWithSchema(resetPasswordBodySchema, req.body);
+    const result = await this.authFacade.resetPassword(token, password);
+    res.clearCookie(env.COOKIE_NAME, this.clearRefreshCookieOptions());
     res.status(200).json(result);
   };
 }

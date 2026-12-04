@@ -17,5 +17,11 @@ export interface IUserWriter {
     verifiedAt: Date,
     tx?: TransactionContext,
   ): Promise<void>;
+  updatePasswordHash(
+    userId: string,
+    passwordHash: string,
+    verifyIfUnverifiedAt: Date,
+    tx?: TransactionContext,
+  ): Promise<void>;
 }
 

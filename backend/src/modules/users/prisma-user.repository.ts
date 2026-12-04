@@ -100,5 +100,22 @@ export class PrismaUserRepository implements IUserReader, IUserWriter {
       data: { emailVerifiedAt: verifiedAt },
     });
   }
+
+  public async updatePasswordHash(
+    userId: string,
+    passwordHash: string,
+    verifyIfUnverifiedAt: Date,
+    tx?: TransactionContext,
+  ): Promise<void> {
+    const db = this.client(tx);
+    await db.user.update({
+      where: { id: userId },
+      data: { passwordHash },
+    });
+    await db.user.updateMany({
+      where: { id: userId, emailVerifiedAt: null },
+      data: { emailVerifiedAt: verifyIfUnverifiedAt },
+    });
+  }
 }
 

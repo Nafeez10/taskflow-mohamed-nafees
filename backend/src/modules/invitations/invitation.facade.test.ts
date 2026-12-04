@@ -111,6 +111,7 @@ describe('InvitationFacade', () => {
     const emailSender: IEmailSender = {
       sendProjectInvite: sendSpy,
       sendEmailVerification: vi.fn(() => Promise.resolve()),
+      sendPasswordReset: vi.fn(() => Promise.resolve()),
     };
     const orgWriter: Pick<IOrganizationWriter, 'ensureMember'> = {
       ensureMember: ensureOrgMemberSpy,

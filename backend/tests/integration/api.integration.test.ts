@@ -1,9 +1,12 @@
 import request from 'supertest';
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
+import { env } from '../../src/config/env.js';
 import { buildContainer } from '../../src/container.js';
 import { prisma } from '../../src/infrastructure/database/prisma.client.js';
+import { generateOpaqueToken, sha256Hex } from '../../src/shared/security/crypto-hasher.js';
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
+const allowedOrigin = new URL(env.CORS_ORIGIN).origin;
 
 describe.skipIf(!hasDatabase)('TaskFlow API Integration (PostgreSQL)', () => {
   const { app } = buildContainer();
@@ -53,6 +56,96 @@ describe.skipIf(!hasDatabase)('TaskFlow API Integration (PostgreSQL)', () => {
         },
       }),
     ).rejects.toThrow();
+  });
+
+  it('supports anti-enumeration forgot-password and atomic single-use reset-password with session revocation', async () => {
+    const anonRes = await request(app)
+      .post('/auth/forgot-password')
+      .set('Origin', 'http://localhost:3000')
+      .set('X-TaskFlow-Client', 'web')
+      .send({ email: 'missing-user-enum-check@example.com' });
+    expect(anonRes.status).toBe(200);
+
+    const unique = String(Date.now());
+    const email = `reset-${unique}@example.com`;
+    const username = `reset_${unique}`;
+
+    const regRes = await request(app)
+      .post('/auth/register')
+      .set('Origin', 'http://localhost:3000')
+      .set('X-TaskFlow-Client', 'web')
+      .send({
+        name: 'Reset Tester',
+        username,
+        email,
+        password: 'oldpassword123',
+      });
+    expect(regRes.status).toBe(201);
+    const setCookieHeader = regRes.headers['set-cookie'];
+    const regCookies = Array.isArray(setCookieHeader) ? setCookieHeader : [];
+    const createdBody = regRes.body as { user: { id: string } };
+    const userId = createdBody.user.id;
+
+    try {
+      const rawToken = generateOpaqueToken(32);
+      await prisma.passwordResetToken.create({
+        data: {
+          userId,
+          tokenHash: sha256Hex(rawToken),
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+        },
+      });
+
+      const verifyRes = await request(app)
+        .post('/auth/reset-password/verify')
+        .set('Origin', 'http://localhost:3000')
+        .set('X-TaskFlow-Client', 'web')
+        .send({ token: rawToken });
+      expect(verifyRes.status).toBe(200);
+      expect(verifyRes.body).toEqual({ valid: true, email });
+
+      const resetRes = await request(app)
+        .post('/auth/reset-password')
+        .set('Origin', 'http://localhost:3000')
+        .set('X-TaskFlow-Client', 'web')
+        .send({ token: rawToken, password: 'newpassword456' });
+      expect(resetRes.status).toBe(200);
+      expect(resetRes.body).toEqual({ reset: true });
+
+      // Single-use invariant blocks replay
+      const replayRes = await request(app)
+        .post('/auth/reset-password')
+        .set('Origin', 'http://localhost:3000')
+        .set('X-TaskFlow-Client', 'web')
+        .send({ token: rawToken, password: 'anotherpassword789' });
+      expect(replayRes.status).toBe(400);
+
+      // Existing refresh session is revoked
+      const refreshRes = await request(app)
+        .post('/auth/refresh')
+        .set('Origin', allowedOrigin)
+        .set('X-TaskFlow-Client', 'web')
+        .set('Cookie', regCookies)
+        .send({});
+      expect(refreshRes.status).toBe(401);
+
+      // New password succeeds, old password fails
+      const oldLogin = await request(app)
+        .post('/auth/login')
+        .set('Origin', 'http://localhost:3000')
+        .set('X-TaskFlow-Client', 'web')
+        .send({ emailOrUsername: username, password: 'oldpassword123' });
+      expect(oldLogin.status).toBe(401);
+
+      const newLogin = await request(app)
+        .post('/auth/login')
+        .set('Origin', 'http://localhost:3000')
+        .set('X-TaskFlow-Client', 'web')
+        .send({ emailOrUsername: username, password: 'newpassword456' });
+      expect(newLogin.status).toBe(200);
+    } finally {
+      await prisma.user.deleteMany({ where: { id: userId } });
+    }
   });
 });
 

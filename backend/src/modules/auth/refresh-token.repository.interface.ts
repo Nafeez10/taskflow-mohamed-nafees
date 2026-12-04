@@ -23,5 +23,6 @@ export interface IRefreshTokenRepository {
   ): Promise<RefreshTokenWithFamilyRecord | null>;
   rotateToken(input: RotateRefreshTokenInput, tx?: TransactionContext): Promise<void>;
   revokeFamily(familyId: string, tx?: TransactionContext): Promise<void>;
+  revokeAllFamiliesForUser(userId: string, tx?: TransactionContext): Promise<void>;
 }
 

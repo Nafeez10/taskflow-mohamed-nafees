@@ -9,6 +9,8 @@ import PageLoader from '@/components/layout/PageLoader';
 
 const LoginPage = lazy(() => import('@/features/auth/LoginPage'));
 const RegisterPage = lazy(() => import('@/features/auth/RegisterPage'));
+const ForgotPasswordPage = lazy(() => import('@/features/auth/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('@/features/auth/ResetPasswordPage'));
 const VerifyEmailPage = lazy(() => import('@/features/auth/VerifyEmailPage'));
 const ConfirmEmailVerificationPage = lazy(
   () => import('@/features/auth/ConfirmEmailVerificationPage'),
@@ -37,6 +39,8 @@ const App = () => (
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/verify-email" element={<VerifyEmailPage />} />
             <Route path="/verify-email/confirm" element={<ConfirmEmailVerificationPage />} />
             <Route path="/invites/accept" element={<AcceptInvitePage />} />

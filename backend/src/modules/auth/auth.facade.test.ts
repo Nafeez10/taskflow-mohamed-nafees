@@ -15,6 +15,10 @@ import type {
   IEmailVerificationRepository,
 } from './email-verification.repository.interface.js';
 import type {
+  IPasswordResetRepository,
+  PasswordResetTokenRecord,
+} from './password-reset.repository.interface.js';
+import type {
   CreateRefreshSessionInput,
   IRefreshTokenRepository,
   RotateRefreshTokenInput,
@@ -94,6 +98,21 @@ class InMemoryUserRepo implements IUserReader, IUserWriter {
     }
     await Promise.resolve();
   }
+
+  public async updatePasswordHash(
+    userId: string,
+    passwordHash: string,
+    verifyIfUnverifiedAt: Date,
+  ): Promise<void> {
+    const u = this.users.find((x) => x.id === userId);
+    if (u) {
+      u.passwordHash = passwordHash;
+      if (u.emailVerifiedAt === null) {
+        u.emailVerifiedAt = verifyIfUnverifiedAt;
+      }
+    }
+    await Promise.resolve();
+  }
 }
 
 class InMemoryRefreshRepo implements IRefreshTokenRepository {
@@ -148,6 +167,79 @@ class InMemoryRefreshRepo implements IRefreshTokenRepository {
   public async revokeFamily(familyId: string): Promise<void> {
     this.revokedFamilies.add(familyId);
     await Promise.resolve();
+  }
+
+  public async revokeAllFamiliesForUser(userId: string): Promise<void> {
+    for (const tok of this.tokens) {
+      if (tok.family.userId === userId) {
+        this.revokedFamilies.add(tok.familyId);
+      }
+    }
+    await Promise.resolve();
+  }
+}
+
+class InMemoryPasswordResetRepo implements IPasswordResetRepository {
+  public readonly records: PasswordResetTokenRecord[] = [];
+
+  public constructor(private readonly userRepo: InMemoryUserRepo) {}
+
+  private syncUser(rec: PasswordResetTokenRecord): PasswordResetTokenRecord {
+    const u = this.userRepo.users.find((x) => x.id === rec.userId);
+    return {
+      ...rec,
+      user: {
+        id: rec.userId,
+        email: u?.email ?? rec.user.email,
+      },
+    };
+  }
+
+  public async createReplacingActive(
+    userId: string,
+    tokenHash: string,
+    expiresAt: Date,
+  ): Promise<void> {
+    for (const r of this.records) {
+      if (r.userId === userId && r.usedAt === null && r.revokedAt === null) {
+        r.revokedAt = new Date();
+      }
+    }
+    const u = this.userRepo.users.find((x) => x.id === userId);
+    this.records.push({
+      id: `prt-${String(this.records.length + 1)}`,
+      userId,
+      tokenHash,
+      expiresAt,
+      usedAt: null,
+      revokedAt: null,
+      createdAt: new Date(),
+      user: {
+        id: userId,
+        email: u?.email ?? '',
+      },
+    });
+    await Promise.resolve();
+  }
+
+  public async findByTokenHash(tokenHash: string): Promise<PasswordResetTokenRecord | null> {
+    const found = this.records.find((r) => r.tokenHash === tokenHash);
+    return Promise.resolve(found ? this.syncUser(found) : null);
+  }
+
+  public async findLatestForUser(userId: string): Promise<PasswordResetTokenRecord | null> {
+    const matching = this.records.filter((r) => r.userId === userId);
+    const last = matching[matching.length - 1];
+    return Promise.resolve(last ? this.syncUser(last) : null);
+  }
+
+  public async consumeIfActive(tokenId: string, usedAt: Date): Promise<boolean> {
+    const found = this.records.find((r) => r.id === tokenId);
+    if (!found || found.usedAt !== null || found.revokedAt !== null) {
+      return Promise.resolve(false);
+    }
+    found.usedAt = usedAt;
+    return Promise.resolve(true);
   }
 }
 
@@ -219,15 +311,20 @@ function buildAuthFacade(inviteReader?: IInviteAutoVerifyReader): {
   userRepo: InMemoryUserRepo;
   refreshRepo: InMemoryRefreshRepo;
   verifyRepo: InMemoryEmailVerificationRepo;
+  resetRepo: InMemoryPasswordResetRepo;
   sendVerificationSpy: ReturnType<typeof vi.fn<IEmailSender['sendEmailVerification']>>;
+  sendPasswordResetSpy: ReturnType<typeof vi.fn<IEmailSender['sendPasswordReset']>>;
 } {
   const userRepo = new InMemoryUserRepo();
   const refreshRepo = new InMemoryRefreshRepo();
   const verifyRepo = new InMemoryEmailVerificationRepo(userRepo);
+  const resetRepo = new InMemoryPasswordResetRepo(userRepo);
   const sendVerificationSpy = vi.fn<IEmailSender['sendEmailVerification']>(() => Promise.resolve());
+  const sendPasswordResetSpy = vi.fn<IEmailSender['sendPasswordReset']>(() => Promise.resolve());
   const emailSender: IEmailSender = {
     sendProjectInvite: vi.fn(() => Promise.resolve()),
     sendEmailVerification: sendVerificationSpy,
+    sendPasswordReset: sendPasswordResetSpy,
   };
   const passwordHasher: IPasswordHasher = {
     hash: vi.fn((pw: string) => Promise.resolve(`hashed:${pw}`)),
@@ -244,6 +341,7 @@ function buildAuthFacade(inviteReader?: IInviteAutoVerifyReader): {
     userWriter: userRepo,
     refreshTokenRepo: refreshRepo,
     emailVerificationRepo: verifyRepo,
+    passwordResetRepo: resetRepo,
     emailSender,
     frontendUrl: 'http://localhost:5173',
     passwordHasher,
@@ -253,7 +351,15 @@ function buildAuthFacade(inviteReader?: IInviteAutoVerifyReader): {
     ...(inviteReader ? { inviteReader } : {}),
   });
 
-  return { facade, userRepo, refreshRepo, verifyRepo, sendVerificationSpy };
+  return {
+    facade,
+    userRepo,
+    refreshRepo,
+    verifyRepo,
+    resetRepo,
+    sendVerificationSpy,
+    sendPasswordResetSpy,
+  };
 }
 
 describe('AuthFacade', () => {
@@ -411,5 +517,67 @@ describe('AuthFacade', () => {
       { userAgent: null },
     );
     expect(loggedIn.user.username).toBe('nafeez');
+  });
+
+  it('returns uniform generic response for unknown email on forgotPassword without sending email', async () => {
+    const { facade, sendPasswordResetSpy } = buildAuthFacade();
+    const res = await facade.forgotPassword({ email: 'nobody@example.com' });
+    expect(res.sent).toBe(true);
+    expect(sendPasswordResetSpy).not.toHaveBeenCalled();
+  });
+
+  it('handles cooldown, supersedes prior reset link, resets password, and revokes all sessions', async () => {
+    const { facade, userRepo, resetRepo, refreshRepo, sendPasswordResetSpy } = buildAuthFacade();
+    const reg = await facade.register(
+      { name: 'Carol', username: 'carol', email: 'carol@example.com', password: 'oldpassword1' },
+      { userAgent: 'dev1' },
+    );
+
+    await facade.forgotPassword({ email: 'carol@example.com' });
+    expect(sendPasswordResetSpy).toHaveBeenCalledTimes(1);
+    const firstUrl = sendPasswordResetSpy.mock.calls[0]?.[0]?.resetUrl ?? '';
+    const firstToken = new URL(firstUrl).searchParams.get('token') ?? '';
+
+    // Within 60s cooldown: returns generic 200 without sending duplicate email
+    const suppressed = await facade.forgotPassword({ email: 'carol@example.com' });
+    expect(suppressed.sent).toBe(true);
+    expect(sendPasswordResetSpy).toHaveBeenCalledTimes(1);
+
+    // Advance past 60s cooldown and request again -> supersedes first token
+    const firstRecord = resetRepo.records[0];
+    if (firstRecord) {
+      firstRecord.createdAt = new Date(Date.now() - 61_000);
+    }
+    await facade.forgotPassword({ email: 'carol@example.com' });
+    expect(sendPasswordResetSpy).toHaveBeenCalledTimes(2);
+
+    await expect(facade.verifyPasswordResetToken(firstToken)).rejects.toThrow(
+      'A newer password reset link',
+    );
+
+    const secondUrl = sendPasswordResetSpy.mock.calls[1]?.[0]?.resetUrl ?? '';
+    const secondToken = new URL(secondUrl).searchParams.get('token') ?? '';
+    const verified = await facade.verifyPasswordResetToken(secondToken);
+    expect(verified).toEqual({ valid: true, email: 'carol@example.com' });
+
+    const resetRes = await facade.resetPassword(secondToken, 'newpassword2');
+    expect(resetRes.reset).toBe(true);
+    expect(userRepo.users[0]?.emailVerifiedAt).not.toBeNull();
+    expect(refreshRepo.revokedFamilies.size).toBe(1);
+
+    // Old refresh token is revoked; single-use reset token fails on replay; new password logs in
+    await expect(facade.refresh(reg.refreshToken)).rejects.toThrow(UnauthorizedError);
+    await expect(facade.resetPassword(secondToken, 'anotherpw3')).rejects.toThrow(
+      'already been used',
+    );
+    await expect(
+      facade.login({ emailOrUsername: 'carol', password: 'oldpassword1' }, { userAgent: null }),
+    ).rejects.toThrow(UnauthorizedError);
+
+    const nextLogin = await facade.login(
+      { emailOrUsername: 'carol', password: 'newpassword2' },
+      { userAgent: null },
+    );
+    expect(nextLogin.user.username).toBe('carol');
   });
 });

@@ -29,6 +29,20 @@ export interface ResendVerificationResultDto {
   retry_after_seconds: number;
 }
 
+export interface ForgotPasswordResultDto {
+  sent: boolean;
+  message: string;
+}
+
+export interface VerifyPasswordResetResultDto {
+  valid: boolean;
+  email: string;
+}
+
+export interface ResetPasswordResultDto {
+  reset: boolean;
+}
+
 export interface RefreshTokenWithFamilyRecord {
   id: string;
   familyId: string;
