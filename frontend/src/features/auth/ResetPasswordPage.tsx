@@ -10,6 +10,8 @@ import { AuthAPI } from '@/api/routes/AuthAPI';
 import { useAuth } from '@/context/AuthContext';
 import { resetPasswordSchema } from '@/schemas/auth';
 import { extractErrorMessage } from '@/utils/error';
+import { ColdStartToast } from '@/components/ui/cold-start-toast';
+import { useDelayedFlag } from '@/hooks/useDelayedFlag';
 import { AlertCircle, CheckCircle2, CheckSquare, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -37,6 +39,8 @@ const ResetPasswordPage = () => {
     resolver: zodResolver(resetPasswordSchema),
     defaultValues: { password: '', confirmPassword: '' },
   });
+
+  const showColdStart = useDelayedFlag(tokenState === 'verifying' || isSubmitting);
 
   useEffect(() => {
     if (!token) return;
@@ -172,6 +176,7 @@ const ResetPasswordPage = () => {
           )}
         </CardContent>
       </Card>
+      <ColdStartToast visible={showColdStart} />
     </div>
   );
 };

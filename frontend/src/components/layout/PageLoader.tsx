@@ -1,6 +1,11 @@
 import { CheckSquare } from 'lucide-react';
+import { ColdStartToast } from '@/components/ui/cold-start-toast';
+import { DeveloperFooter } from '@/components/layout/DeveloperFooter';
+import { useDelayedFlag } from '@/hooks/useDelayedFlag';
 
 const PageLoader = () => {
+  const showColdStart = useDelayedFlag(true);
+
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-background">
       <div className="relative flex items-center justify-center">
@@ -18,6 +23,8 @@ const PageLoader = () => {
           Preparing your workspace...
         </span>
       </div>
+      <DeveloperFooter />
+      <ColdStartToast visible={showColdStart} />
     </div>
   );
 };

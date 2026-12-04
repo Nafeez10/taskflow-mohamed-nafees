@@ -10,6 +10,9 @@ import { AuthAPI } from '@/api/routes/AuthAPI';
 import InputContainer from '@/components/ui/InputContainer';
 import { useAuth } from '@/context/AuthContext';
 import { loginSchema } from '@/schemas/auth';
+import { ColdStartToast } from '@/components/ui/cold-start-toast';
+import { DeveloperFooter } from '@/components/layout/DeveloperFooter';
+import { useDelayedFlag } from '@/hooks/useDelayedFlag';
 import { buildRegisterPath, buildVerifyEmailPath, sanitizeRedirectPath } from '@/utils/redirect';
 import { CheckSquare } from 'lucide-react';
 
@@ -21,7 +24,7 @@ const LoginPage = () => {
   const redirect = sanitizeRedirectPath(searchParams.get('redirect'));
 
   const [serverError, setServerError] = useState('');
-  const { login } = useAuth();
+  const { login, isLoading: authLoading } = useAuth();
 
   const {
     control,
@@ -31,6 +34,8 @@ const LoginPage = () => {
     resolver: zodResolver(loginSchema),
     defaultValues: { emailOrUsername: '', password: '' },
   });
+
+  const showColdStart = useDelayedFlag(isSubmitting || authLoading);
 
   const onSubmit = async (data: FormData) => {
     setServerError('');
@@ -49,7 +54,8 @@ const LoginPage = () => {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-muted/40 p-4">
-      <Card className="w-full max-w-sm">
+      <div className="w-full max-w-sm">
+        <Card className="w-full">
         <CardHeader className="text-center space-y-1 pb-4">
           <div className="flex justify-center mb-2">
             <CheckSquare className="h-8 w-8" />
@@ -118,6 +124,9 @@ const LoginPage = () => {
           </p>
         </CardContent>
       </Card>
+      <DeveloperFooter />
+      </div>
+      <ColdStartToast visible={showColdStart} />
     </div>
   );
 };

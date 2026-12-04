@@ -9,6 +9,8 @@ import { useAuth } from '@/context/AuthContext';
 import type { VerifyInvitationResponse } from '@/types';
 import { extractErrorMessage } from '@/utils/error';
 import { formatDate } from '@/utils/date';
+import { ColdStartToast } from '@/components/ui/cold-start-toast';
+import { useDelayedFlag } from '@/hooks/useDelayedFlag';
 import { Building2, CheckCircle2, FolderKanban, Loader2, LogOut, Mail, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -23,6 +25,8 @@ const AcceptInvitePage = () => {
   const [verifying, setVerifying] = useState(true);
   const [verifyError, setVerifyError] = useState('');
   const [accepting, setAccepting] = useState(false);
+
+  const showColdStart = useDelayedFlag(verifying || authLoading || accepting);
 
   useEffect(() => {
     if (!token) {
@@ -215,6 +219,7 @@ const AcceptInvitePage = () => {
           )}
         </CardContent>
       </Card>
+      <ColdStartToast visible={showColdStart} />
     </div>
   );
 };

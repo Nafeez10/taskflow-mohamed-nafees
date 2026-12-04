@@ -13,6 +13,9 @@ import InputContainer from '@/components/ui/InputContainer';
 import { useAuth } from '@/context/AuthContext';
 import { registerSchema } from '@/schemas/auth';
 import { extractErrorMessage } from '@/utils/error';
+import { ColdStartToast } from '@/components/ui/cold-start-toast';
+import { DeveloperFooter } from '@/components/layout/DeveloperFooter';
+import { useDelayedFlag } from '@/hooks/useDelayedFlag';
 import { buildLoginPath, buildVerifyEmailPath, sanitizeRedirectPath } from '@/utils/redirect';
 import { CheckSquare } from 'lucide-react';
 import { toast } from 'sonner';
@@ -28,7 +31,7 @@ const RegisterPage = () => {
   const prefilledEmail = searchParams.get('email') ?? '';
 
   const [serverError, setServerError] = useState('');
-  const { login } = useAuth();
+  const { login, isLoading: authLoading } = useAuth();
 
   const {
     control,
@@ -43,6 +46,8 @@ const RegisterPage = () => {
       password: '',
     },
   });
+
+  const showColdStart = useDelayedFlag(isSubmitting || authLoading);
 
   const onSubmit = async (data: FormData) => {
     setServerError('');
@@ -87,7 +92,8 @@ const RegisterPage = () => {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-muted/40 p-4">
-      <Card className="w-full max-w-sm">
+      <div className="w-full max-w-sm">
+        <Card className="w-full">
         <CardHeader className="text-center space-y-1 pb-4">
           <div className="flex justify-center mb-2">
             <CheckSquare className="h-8 w-8" />
@@ -190,6 +196,9 @@ const RegisterPage = () => {
           </p>
         </CardContent>
       </Card>
+      <DeveloperFooter />
+      </div>
+      <ColdStartToast visible={showColdStart} />
     </div>
   );
 };

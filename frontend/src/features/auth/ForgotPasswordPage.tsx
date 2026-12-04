@@ -9,6 +9,8 @@ import InputContainer from '@/components/ui/InputContainer';
 import { AuthAPI } from '@/api/routes/AuthAPI';
 import { forgotPasswordSchema } from '@/schemas/auth';
 import { extractErrorMessage } from '@/utils/error';
+import { ColdStartToast } from '@/components/ui/cold-start-toast';
+import { useDelayedFlag } from '@/hooks/useDelayedFlag';
 import { ArrowLeft, CheckSquare, MailCheck } from 'lucide-react';
 
 type FormData = import('zod').infer<typeof forgotPasswordSchema>;
@@ -29,6 +31,8 @@ const ForgotPasswordPage = () => {
     resolver: zodResolver(forgotPasswordSchema),
     defaultValues: { email: '' },
   });
+
+  const showColdStart = useDelayedFlag(isSubmitting || resending);
 
   useEffect(() => {
     if (cooldownSeconds <= 0) return;
@@ -154,6 +158,7 @@ const ForgotPasswordPage = () => {
           </div>
         </CardContent>
       </Card>
+      <ColdStartToast visible={showColdStart} />
     </div>
   );
 };
