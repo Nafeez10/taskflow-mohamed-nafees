@@ -15,11 +15,13 @@ export interface RegisterPayload {
 
 export interface AuthLoginResponse {
   accessToken: string;
+  refreshToken?: string;
   user: User;
 }
 
 export interface AuthRegisterResponse {
   accessToken: string;
+  refreshToken?: string;
   user: User;
 }
 

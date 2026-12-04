@@ -43,6 +43,19 @@ export class AuthController {
     return undefined;
   }
 
+  private extractRefreshBody(req: Request): string | undefined {
+    const body: unknown = req.body;
+    if (body && typeof body === 'object' && 'refreshToken' in body) {
+      const value = (body as Record<string, unknown>).refreshToken;
+      return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
+    }
+    return undefined;
+  }
+
+  private extractRefreshToken(req: Request): string | undefined {
+    return this.extractRefreshCookie(req) ?? this.extractRefreshBody(req);
+  }
+
   private extractUserAgent(req: Request): string | null {
     const ua = req.header('user-agent');
     return ua ? ua.slice(0, 255) : null;
@@ -57,6 +70,7 @@ export class AuthController {
     res.cookie(env.COOKIE_NAME, result.refreshToken, this.refreshCookieOptions());
     res.status(201).json({
       accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
       user: result.user,
     });
   };
@@ -70,18 +84,20 @@ export class AuthController {
     res.cookie(env.COOKIE_NAME, result.refreshToken, this.refreshCookieOptions());
     res.status(200).json({
       accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
       user: result.user,
     });
   };
 
   public refresh = async (req: Request, res: Response): Promise<void> => {
     try {
-      const rawCookie = this.extractRefreshCookie(req);
-      const result = await this.authFacade.refresh(rawCookie);
+      const rawToken = this.extractRefreshToken(req);
+      const result = await this.authFacade.refresh(rawToken);
 
       res.cookie(env.COOKIE_NAME, result.refreshToken, this.refreshCookieOptions());
       res.status(200).json({
         accessToken: result.accessToken,
+        refreshToken: result.refreshToken,
         user: result.user,
       });
     } catch (error) {
@@ -91,8 +107,8 @@ export class AuthController {
   };
 
   public logout = async (req: Request, res: Response): Promise<void> => {
-    const rawCookie = this.extractRefreshCookie(req);
-    await this.authFacade.logout(rawCookie);
+    const rawToken = this.extractRefreshToken(req);
+    await this.authFacade.logout(rawToken);
     res.clearCookie(env.COOKIE_NAME, this.clearRefreshCookieOptions());
     res.sendStatus(204);
   };

@@ -1,7 +1,12 @@
 import { type ReactNode, useState, useEffect, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useSWRConfig } from 'swr';
-import { clearAccessToken, setAccessToken } from '@/api/auth/tokenStore';
+import {
+  clearAccessToken,
+  clearSessionTokens,
+  setAccessToken,
+  setStoredRefreshToken,
+} from '@/api/auth/tokenStore';
 import { AuthAPI } from '@/api/routes/AuthAPI';
 import type { User } from '@/types';
 import { buildVerifyEmailPath, sanitizeRedirectPath } from '@/utils/redirect';
@@ -51,7 +56,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const channel = new BroadcastChannel(AUTH_CHANNEL_NAME);
     channel.onmessage = (event: MessageEvent<{ type?: string }>) => {
       if (event.data?.type === 'logout') {
-        clearAccessToken();
+        clearSessionTokens();
         setUser(null);
         void globalMutate(() => true, undefined, { revalidate: false });
       } else if (event.data?.type === 'login') {
@@ -78,8 +83,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [user, isLoading, location.pathname, location.search, navigate]);
 
-  const login = (accessToken: string, newUser: User) => {
+  const login = (accessToken: string, newUser: User, refreshToken?: string) => {
     setAccessToken(accessToken);
+    if (refreshToken) {
+      setStoredRefreshToken(refreshToken);
+    }
     setUser(newUser);
     if (typeof BroadcastChannel !== 'undefined') {
       const channel = new BroadcastChannel(AUTH_CHANNEL_NAME);
@@ -94,7 +102,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } catch {
       // Clear local state regardless of network outcome
     }
-    clearAccessToken();
+    clearSessionTokens();
     setUser(null);
     await globalMutate(() => true, undefined, { revalidate: false });
     if (typeof BroadcastChannel !== 'undefined') {

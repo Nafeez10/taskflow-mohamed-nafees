@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { toast } from 'sonner';
-import { clearAccessToken, getAccessToken, setAccessToken } from '@/api/auth/tokenStore';
-import type { AuthResponse } from '@/types';
+import { performSessionRefresh } from '@/api/auth/refreshCoordinator';
+import { clearAccessToken, getAccessToken } from '@/api/auth/tokenStore';
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000';
 
@@ -14,31 +14,9 @@ const axiosInstance = axios.create({
   },
 });
 
-let refreshPromise: Promise<string> | null = null;
-
 export const refreshSessionToken = async (): Promise<string> => {
-  if (!refreshPromise) {
-    refreshPromise = axios
-      .post<AuthResponse>(
-        `${BASE_URL}/auth/refresh`,
-        {},
-        {
-          withCredentials: true,
-          headers: {
-            'Content-Type': 'application/json',
-            'X-TaskFlow-Client': 'web',
-          },
-        },
-      )
-      .then((res) => {
-        setAccessToken(res.data.accessToken);
-        return res.data.accessToken;
-      })
-      .finally(() => {
-        refreshPromise = null;
-      });
-  }
-  return refreshPromise;
+  const data = await performSessionRefresh();
+  return data.accessToken;
 };
 
 axiosInstance.interceptors.request.use((config) => {

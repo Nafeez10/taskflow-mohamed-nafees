@@ -139,10 +139,38 @@ describe.skipIf(!hasDatabase)('TaskFlow API Integration (PostgreSQL)', () => {
 
       const newLogin = await request(app)
         .post('/auth/login')
-        .set('Origin', 'http://localhost:3000')
+        .set('Origin', allowedOrigin)
         .set('X-TaskFlow-Client', 'web')
         .send({ emailOrUsername: username, password: 'newpassword456' });
       expect(newLogin.status).toBe(200);
+      const loginBody = newLogin.body as { accessToken: string; refreshToken?: string };
+      expect(typeof loginBody.refreshToken).toBe('string');
+
+      // Cookie-less refresh fallback (e.g., cross-site Incognito where cookies are blocked)
+      const bodyRefresh = await request(app)
+        .post('/auth/refresh')
+        .set('Origin', allowedOrigin)
+        .set('X-TaskFlow-Client', 'web')
+        .send({ refreshToken: loginBody.refreshToken });
+      expect(bodyRefresh.status).toBe(200);
+      const rotatedBody = bodyRefresh.body as { accessToken: string; refreshToken?: string };
+      expect(rotatedBody.refreshToken).toBeTruthy();
+      expect(rotatedBody.refreshToken).not.toBe(loginBody.refreshToken);
+
+      // Cookie-less logout revokes the family
+      const bodyLogout = await request(app)
+        .post('/auth/logout')
+        .set('Origin', allowedOrigin)
+        .set('X-TaskFlow-Client', 'web')
+        .send({ refreshToken: rotatedBody.refreshToken });
+      expect(bodyLogout.status).toBe(204);
+
+      const postLogoutRefresh = await request(app)
+        .post('/auth/refresh')
+        .set('Origin', allowedOrigin)
+        .set('X-TaskFlow-Client', 'web')
+        .send({ refreshToken: rotatedBody.refreshToken });
+      expect(postLogoutRefresh.status).toBe(401);
     } finally {
       await prisma.user.deleteMany({ where: { id: userId } });
     }

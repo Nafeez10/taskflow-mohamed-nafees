@@ -1,4 +1,5 @@
-import axios from 'axios';
+import { performSessionRefresh } from '@/api/auth/refreshCoordinator';
+import { getStoredRefreshToken } from '@/api/auth/tokenStore';
 import axiosInstance from '@/api/axios/axiosInstance';
 import type {
   AuthLoginResponse,
@@ -16,8 +17,6 @@ import type {
   VerifyPasswordResetResponse,
 } from './types';
 
-const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000';
-
 export const AuthAPI = {
   login: (data: LoginPayload) =>
     axiosInstance.post<AuthLoginResponse>('/auth/login', data).then((response) => response.data),
@@ -27,22 +26,14 @@ export const AuthAPI = {
       .post<AuthRegisterResponse>('/auth/register', data)
       .then((response) => response.data),
 
-  refresh: () =>
-    axios
-      .post<AuthLoginResponse>(
-        `${BASE_URL}/auth/refresh`,
-        {},
-        {
-          withCredentials: true,
-          headers: {
-            'Content-Type': 'application/json',
-            'X-TaskFlow-Client': 'web',
-          },
-        },
-      )
-      .then((response) => response.data),
+  refresh: () => performSessionRefresh(),
 
-  logout: () => axiosInstance.post('/auth/logout').then(() => undefined),
+  logout: () => {
+    const refreshToken = getStoredRefreshToken();
+    return axiosInstance
+      .post('/auth/logout', refreshToken ? { refreshToken } : {})
+      .then(() => undefined);
+  },
 
   me: () => axiosInstance.get<AuthMeResponse>('/auth/me').then((response) => response.data),
 

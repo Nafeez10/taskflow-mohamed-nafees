@@ -36,7 +36,7 @@ const LoginPage = () => {
     setServerError('');
     try {
       const res = await AuthAPI.login(data);
-      login(res.accessToken, res.user);
+      login(res.accessToken, res.user, res.refreshToken);
       if (!res.user.email_verified) {
         navigate(buildVerifyEmailPath({ redirect }), { replace: true });
         return;
