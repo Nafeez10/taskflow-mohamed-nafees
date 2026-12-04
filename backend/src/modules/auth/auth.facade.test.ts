@@ -8,6 +8,7 @@ import type { AccessTokenPayload, ITokenService } from '../../shared/security/to
 import type { AuthenticatedUser } from '../../shared/types/common.js';
 import type { CreateUserRecordInput, IUserReader, IUserWriter, UserEntity } from '../users/index.js';
 import { AuthFacade, type IInviteAutoVerifyReader } from './auth.facade.js';
+import { registerBodySchema } from './auth.validator.js';
 import type { RefreshTokenWithFamilyRecord } from './auth.types.js';
 import type {
   EmailVerificationTokenRecord,
@@ -48,13 +49,15 @@ class InMemoryUserRepo implements IUserReader, IUserWriter {
   }
 
   public async findByUsername(username: string): Promise<UserEntity | null> {
-    return Promise.resolve(this.users.find((x) => x.username === username) ?? null);
+    const normalized = username.trim().toLowerCase();
+    return Promise.resolve(this.users.find((x) => x.username === normalized) ?? null);
   }
 
   public async findByEmailOrUsername(identifier: string): Promise<UserEntity | null> {
+    const normalized = identifier.trim().toLowerCase();
     return Promise.resolve(
       this.users.find(
-        (x) => x.email === identifier.toLowerCase() || x.username === identifier,
+        (x) => x.email === normalized || x.username === normalized,
       ) ?? null,
     );
   }
@@ -67,8 +70,8 @@ class InMemoryUserRepo implements IUserReader, IUserWriter {
     const user: UserEntity = {
       id: `user-${String(this.users.length + 1)}`,
       name: input.name,
-      username: input.username,
-      email: input.email.toLowerCase(),
+      username: input.username.trim().toLowerCase(),
+      email: input.email.trim().toLowerCase(),
       emailVerifiedAt: input.emailVerifiedAt ?? null,
       passwordHash: input.passwordHash,
       createdAt: new Date(),
@@ -374,5 +377,39 @@ describe('AuthFacade', () => {
     await expect(facade.refresh(initial.refreshToken)).rejects.toThrow(UnauthorizedError);
     expect(refreshRepo.revokedFamilies.size).toBe(1);
     await expect(facade.refresh(rotated.refreshToken)).rejects.toThrow(UnauthorizedError);
+  });
+
+  it('rejects uppercase characters in registerBodySchema username', () => {
+    const parsed = registerBodySchema.safeParse({
+      name: 'Nafeez',
+      username: 'Nafeez',
+      email: 'nafeez@example.com',
+      password: 'password123',
+    });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      expect(parsed.error.flatten().fieldErrors.username?.[0]).toContain('lowercase');
+    }
+  });
+
+  it('treats mixed-case username as colliding on register and logs in case-insensitively', async () => {
+    const { facade } = buildAuthFacade();
+    await facade.register(
+      { name: 'Nafeez', username: 'nafeez', email: 'nafeez@example.com', password: 'password123' },
+      { userAgent: null },
+    );
+
+    await expect(
+      facade.register(
+        { name: 'Nafeez Two', username: 'Nafeez', email: 'other@example.com', password: 'password123' },
+        { userAgent: null },
+      ),
+    ).rejects.toThrow(ValidationError);
+
+    const loggedIn = await facade.login(
+      { emailOrUsername: 'Nafeez', password: 'password123' },
+      { userAgent: null },
+    );
+    expect(loggedIn.user.username).toBe('nafeez');
   });
 });

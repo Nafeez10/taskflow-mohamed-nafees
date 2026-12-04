@@ -50,16 +50,16 @@ export class PrismaUserRepository implements IUserReader, IUserWriter {
     tx?: TransactionContext,
   ): Promise<UserEntity | null> {
     return this.client(tx).user.findUnique({
-      where: { username: username.trim() },
+      where: { username: username.trim().toLowerCase() },
       select: userEntitySelect,
     });
   }
 
   public async findByEmailOrUsername(identifier: string): Promise<UserEntity | null> {
-    const trimmed = identifier.trim();
+    const normalized = identifier.trim().toLowerCase();
     return this.db.user.findFirst({
       where: {
-        OR: [{ email: trimmed.toLowerCase() }, { username: trimmed }],
+        OR: [{ email: normalized }, { username: normalized }],
       },
       select: userEntitySelect,
     });
@@ -79,7 +79,7 @@ export class PrismaUserRepository implements IUserReader, IUserWriter {
     return this.client(tx).user.create({
       data: {
         name: input.name.trim(),
-        username: input.username.trim(),
+        username: input.username.trim().toLowerCase(),
         email: input.email.trim().toLowerCase(),
         passwordHash: input.passwordHash,
         ...(input.emailVerifiedAt !== undefined

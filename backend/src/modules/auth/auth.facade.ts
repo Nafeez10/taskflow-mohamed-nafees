@@ -76,7 +76,7 @@ export class AuthFacade {
     meta: RequestMetadata,
   ): Promise<AuthSessionResult> {
     const normalizedEmail = input.email.trim().toLowerCase();
-    const normalizedUsername = input.username.trim();
+    const normalizedUsername = input.username.trim().toLowerCase();
 
     const [existingEmail, existingUsername] = await Promise.all([
       this.deps.userReader.findByEmail(normalizedEmail),

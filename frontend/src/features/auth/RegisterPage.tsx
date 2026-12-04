@@ -117,7 +117,19 @@ const RegisterPage = () => {
               name="username"
               render={({ field }) => (
                 <InputContainer title="Username" error={errors.username?.message}>
-                  <Input {...field} id="username" placeholder="janedoe" autoComplete="username" />
+                  <Input
+                    {...field}
+                    onChange={(e) => field.onChange(e.target.value.toLowerCase())}
+                    id="username"
+                    placeholder="janedoe"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                  />
+                  <p className="text-[11px] text-muted-foreground mt-1">
+                    Lowercase letters, numbers, _, ., and - only.
+                  </p>
                 </InputContainer>
               )}
             />
@@ -133,6 +145,9 @@ const RegisterPage = () => {
                     type="email"
                     placeholder="you@example.com"
                     autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     readOnly={Boolean(prefilledEmail && inviteToken)}
                   />
                 </InputContainer>

@@ -26,5 +26,33 @@ describe.skipIf(!hasDatabase)('TaskFlow API Integration (PostgreSQL)', () => {
     const res = await request(app).get('/organizations');
     expect(res.status).toBe(401);
   });
+
+  it('rejects uppercase username on POST /auth/register and enforces DB lowercase CHECK constraint', async () => {
+    const res = await request(app)
+      .post('/auth/register')
+      .set('Origin', 'http://localhost:3000')
+      .set('X-TaskFlow-Client', 'web')
+      .send({
+        name: 'Nafeez',
+        username: 'Nafeez',
+        email: 'nafeez-check@example.com',
+        password: 'password123',
+      });
+    expect(res.status).toBe(400);
+    const body = res.body as { error: string; fields: Record<string, string> };
+    expect(body.error).toBe('validation failed');
+    expect(body.fields.username).toContain('lowercase');
+
+    await expect(
+      prisma.user.create({
+        data: {
+          name: 'Direct Mixed Case',
+          username: 'DirectUpper',
+          email: 'direct-upper@example.com',
+          passwordHash: 'hash',
+        },
+      }),
+    ).rejects.toThrow();
+  });
 });
 

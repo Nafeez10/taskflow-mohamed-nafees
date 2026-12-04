@@ -18,6 +18,8 @@ export function mapPrismaError(err: unknown): AppError | null {
     }
     case 'P2003':
       return new AppError(400, 'validation failed', 'Referenced resource does not exist');
+    case 'P2004':
+      return new AppError(400, 'validation failed', 'Value violates database constraint');
     case 'P2025':
       return new NotFoundError('Requested record was not found');
     default:

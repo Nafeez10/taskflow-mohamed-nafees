@@ -71,6 +71,9 @@ const LoginPage = () => {
                     type="text"
                     placeholder="you@example.com or username"
                     autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                   />
                 </InputContainer>
               )}
