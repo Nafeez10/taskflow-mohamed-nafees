@@ -39,6 +39,16 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     return;
   }
 
+  // Must not reach the logger: the error carries the raw body, which can include a password.
+  if (err instanceof SyntaxError && 'body' in err) {
+    res.status(400).json({
+      error: 'validation failed',
+      message: 'Validation failed',
+      fields: { root: 'Malformed JSON' },
+    });
+    return;
+  }
+
   logger.error(
     { err, method: req.method, path: stripQuery(req.originalUrl) },
     'Unhandled internal server error',
