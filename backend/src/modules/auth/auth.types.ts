@@ -49,6 +49,7 @@ export interface RefreshTokenWithFamilyRecord {
   tokenHash: string;
   expiresAt: Date;
   revokedAt: Date | null;
+  replacedById: string | null;
   family: {
     id: string;
     userId: string;

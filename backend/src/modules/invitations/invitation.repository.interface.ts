@@ -25,12 +25,15 @@ export interface IInvitationReader {
 
 export interface IInvitationWriter {
   create(data: CreateInvitationData, tx?: TransactionContext): Promise<InvitationRecord>;
-  updateStatus(
+  /**
+   * Atomically moves a PENDING invitation to a final status; returns false if it was not PENDING.
+   */
+  closeIfPending(
     id: string,
-    status: InvitationStatus,
+    status: Exclude<InvitationStatus, 'PENDING'>,
     acceptedAt?: Date,
     tx?: TransactionContext,
-  ): Promise<void>;
+  ): Promise<boolean>;
   refreshToken(
     id: string,
     tokenHash: string,

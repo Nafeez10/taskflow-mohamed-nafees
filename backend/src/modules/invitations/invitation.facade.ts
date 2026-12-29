@@ -80,7 +80,18 @@ export class InvitationFacade {
     }
 
     await this.deps.unitOfWork.runInTransaction(async (tx) => {
-      await this.deps.invitationWriter.updateStatus(inv.id, 'ACCEPTED', new Date(), tx);
+      const accepted = await this.deps.invitationWriter.closeIfPending(
+        inv.id,
+        'ACCEPTED',
+        new Date(),
+        tx,
+      );
+      if (!accepted) {
+        // Closed since it was read: report what it became.
+        const current = await this.deps.invitationReader.findById(inv.id, tx);
+        if (current) this.assertInvitationUsable(current);
+        throw new NotFoundError('Invitation not found');
+      }
 
       if (currentUser.id !== inv.project.organization.ownerId) {
         await this.deps.orgWriter.ensureMember(inv.project.organization.id, currentUser.id, tx);
@@ -180,7 +191,7 @@ export class InvitationFacade {
             'already_invited',
           );
         }
-        await this.deps.invitationWriter.updateStatus(pending.id, 'EXPIRED', undefined, tx);
+        await this.deps.invitationWriter.closeIfPending(pending.id, 'EXPIRED', undefined, tx);
       }
 
       return this.deps.invitationWriter.create(
@@ -264,7 +275,7 @@ export class InvitationFacade {
       throw new NotFoundError('Invitation not found');
     }
 
-    await this.deps.invitationWriter.updateStatus(invitationId, 'REVOKED');
+    await this.deps.invitationWriter.closeIfPending(invitationId, 'REVOKED');
   }
 
   public async verifyByToken(rawToken: string): Promise<VerifyInvitationDto> {
@@ -317,7 +328,7 @@ export class InvitationFacade {
       throw new ForbiddenError('Cannot decline an invitation sent to another email');
     }
     if (inv.status === 'PENDING') {
-      await this.deps.invitationWriter.updateStatus(invitationId, 'REVOKED');
+      await this.deps.invitationWriter.closeIfPending(invitationId, 'REVOKED');
     }
   }
 }

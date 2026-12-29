@@ -78,10 +78,10 @@ describe('InvitationFacade', () => {
         invites.push(rec);
         return Promise.resolve(rec);
       },
-      updateStatus: (id: string, status) => {
-        const found = invites.find((i) => i.id === id);
+      closeIfPending: (id: string, status) => {
+        const found = invites.find((i) => i.id === id && i.status === 'PENDING');
         if (found) found.status = status;
-        return Promise.resolve();
+        return Promise.resolve(found !== undefined);
       },
       refreshToken: () => Promise.reject(new Error('unused')),
     };

@@ -90,6 +90,10 @@ export interface IColumnReader {
 export interface IColumnWriter {
   create(data: CreateColumnData, tx?: TransactionContext): Promise<ProjectColumnRecord>;
   createMany(data: readonly CreateColumnData[], tx?: TransactionContext): Promise<ProjectColumnRecord[]>;
+  /**
+   * Blocks concurrent task inserts and moves into the column until the transaction ends.
+   */
+  lockById(columnId: string, tx: TransactionContext): Promise<void>;
   deleteById(columnId: string, tx?: TransactionContext): Promise<void>;
 }
 

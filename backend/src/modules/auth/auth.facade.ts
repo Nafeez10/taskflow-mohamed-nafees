@@ -3,6 +3,7 @@ import type { IUnitOfWork } from '../../shared/database/unit-of-work.interface.j
 import type { IEmailSender } from '../../shared/email/email-sender.interface.js';
 import {
   AppError,
+  ConflictError,
   NotFoundError,
   UnauthorizedError,
   ValidationError,
@@ -32,6 +33,8 @@ import type { IRefreshTokenRepository } from './refresh-token.repository.interfa
 const VERIFICATION_TTL_HOURS = 24;
 const PASSWORD_RESET_TTL_MINUTES = 30;
 const RESEND_COOLDOWN_SECONDS = 60;
+const ROTATION_GRACE_MS = 10_000;
+const ALREADY_REFRESHED_MESSAGE = 'Session was already refreshed by another request';
 const GENERIC_FORGOT_PASSWORD_MESSAGE =
   'If an account exists for that email, we sent a password reset link.';
 
@@ -227,6 +230,21 @@ export class AuthFacade {
       throw new UnauthorizedError('Invalid refresh token');
     }
 
+    // A token replayed moments after its rotation is usually a client racing itself (tabs, retries),
+    // so refuse it without ending the session. Clients that stay locked out revoke via logout.
+    if (
+      record.family.revokedAt === null &&
+      record.replacedById !== null &&
+      record.revokedAt !== null &&
+      Date.now() - record.revokedAt.getTime() < ROTATION_GRACE_MS
+    ) {
+      this.deps.logger.warn(
+        { familyId: record.familyId, userId: record.family.userId },
+        'Refresh token replayed within rotation grace window',
+      );
+      throw new ConflictError(ALREADY_REFRESHED_MESSAGE);
+    }
+
     if (record.family.revokedAt !== null || record.revokedAt !== null) {
       await this.deps.refreshTokenRepo.revokeFamily(record.familyId);
       this.deps.logger.warn(
@@ -248,8 +266,8 @@ export class AuthFacade {
     }
 
     const nextRawRefreshToken = generateOpaqueToken(48);
-    await this.deps.unitOfWork.runInTransaction(async (tx) => {
-      await this.deps.refreshTokenRepo.rotateToken(
+    const rotated = await this.deps.unitOfWork.runInTransaction(async (tx) => {
+      return this.deps.refreshTokenRepo.rotateToken(
         {
           oldTokenId: record.id,
           familyId: record.familyId,
@@ -259,6 +277,10 @@ export class AuthFacade {
         tx,
       );
     });
+    if (!rotated) {
+      // Not a 401: clients drop their session on 401, which would discard the winner's new token.
+      throw new ConflictError(ALREADY_REFRESHED_MESSAGE);
+    }
 
     const accessToken = this.deps.tokenService.signAccessToken({
       sub: user.id,
@@ -444,14 +466,20 @@ export class AuthFacade {
     const rawToken = generateOpaqueToken(32);
     const expiresAt = this.nextPasswordResetExpiry();
 
-    await this.deps.unitOfWork.runInTransaction(async (tx) => {
-      await this.deps.passwordResetRepo.createReplacingActive(
+    const created = await this.deps.unitOfWork.runInTransaction(async (tx) => {
+      return this.deps.passwordResetRepo.createReplacingActive(
         user.id,
         sha256Hex(rawToken),
         expiresAt,
+        new Date(Date.now() - RESEND_COOLDOWN_SECONDS * 1000),
         tx,
       );
     });
+
+    // A concurrent request already issued a link; respond exactly as for any other request.
+    if (!created) {
+      return { sent: true, message: GENERIC_FORGOT_PASSWORD_MESSAGE };
+    }
 
     await this.deps.emailSender.sendPasswordReset({
       toEmail: user.email,

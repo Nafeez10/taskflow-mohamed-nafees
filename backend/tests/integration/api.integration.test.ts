@@ -157,19 +157,34 @@ describe.skipIf(!hasDatabase)('TaskFlow API Integration (PostgreSQL)', () => {
       expect(rotatedBody.refreshToken).toBeTruthy();
       expect(rotatedBody.refreshToken).not.toBe(loginBody.refreshToken);
 
+      // Concurrent use of one token: a single winner, whose session survives the loser
+      const racing = await Promise.all(
+        [0, 1].map(() =>
+          request(app)
+            .post('/auth/refresh')
+            .set('Origin', allowedOrigin)
+            .set('X-TaskFlow-Client', 'web')
+            .send({ refreshToken: rotatedBody.refreshToken }),
+        ),
+      );
+      expect(racing.map((r) => r.status).sort()).toEqual([200, 409]);
+      const loser = racing.find((r) => r.status === 409);
+      expect(loser?.headers['set-cookie']).toBeUndefined();
+      const winner = racing.find((r) => r.status === 200)?.body as { refreshToken: string };
+
       // Cookie-less logout revokes the family
       const bodyLogout = await request(app)
         .post('/auth/logout')
         .set('Origin', allowedOrigin)
         .set('X-TaskFlow-Client', 'web')
-        .send({ refreshToken: rotatedBody.refreshToken });
+        .send({ refreshToken: winner.refreshToken });
       expect(bodyLogout.status).toBe(204);
 
       const postLogoutRefresh = await request(app)
         .post('/auth/refresh')
         .set('Origin', allowedOrigin)
         .set('X-TaskFlow-Client', 'web')
-        .send({ refreshToken: rotatedBody.refreshToken });
+        .send({ refreshToken: winner.refreshToken });
       expect(postLogoutRefresh.status).toBe(401);
     } finally {
       await prisma.user.deleteMany({ where: { id: userId } });

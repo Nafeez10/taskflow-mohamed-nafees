@@ -210,6 +210,8 @@ export class ProjectBoardFacade {
         throw new AppError(500, 'internal_error', 'Project default To Do column is missing');
       }
 
+      // Without the lock, a task added after the move would be deleted by the column's cascade.
+      await this.deps.columnWriter.lockById(targetColumn.id, tx);
       await this.deps.taskCleanup.moveTasksToColumn(targetColumn.id, todoColumn.id, tx);
       await this.deps.columnWriter.deleteById(targetColumn.id, tx);
     });

@@ -15,12 +15,17 @@ export interface PasswordResetTokenRecord {
 }
 
 export interface IPasswordResetRepository {
+  /**
+   * Supersedes active tokens created up to `supersedeUntil`. Returns false, creating nothing, if a
+   * newer one is active because a concurrent request got there first.
+   */
   createReplacingActive(
     userId: string,
     tokenHash: string,
     expiresAt: Date,
+    supersedeUntil: Date,
     tx: TransactionContext,
-  ): Promise<void>;
+  ): Promise<boolean>;
   findByTokenHash(
     tokenHash: string,
     tx?: TransactionContext,

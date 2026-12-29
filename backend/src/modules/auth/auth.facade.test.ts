@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import pino from 'pino';
 import type { IUnitOfWork, TransactionContext } from '../../shared/database/unit-of-work.interface.js';
 import type { IEmailSender } from '../../shared/email/email-sender.interface.js';
-import { AppError, UnauthorizedError, ValidationError } from '../../shared/errors/app-error.js';
+import { AppError, ConflictError, UnauthorizedError, ValidationError } from '../../shared/errors/app-error.js';
 import type { IPasswordHasher } from '../../shared/security/password-hasher.interface.js';
 import type { AccessTokenPayload, ITokenService } from '../../shared/security/token-service.interface.js';
 import type { AuthenticatedUser } from '../../shared/types/common.js';
@@ -127,6 +127,7 @@ class InMemoryRefreshRepo implements IRefreshTokenRepository {
       tokenHash: input.tokenHash,
       expiresAt: input.expiresAt,
       revokedAt: null,
+      replacedById: null,
       family: {
         id: familyId,
         userId: input.userId,
@@ -148,20 +149,24 @@ class InMemoryRefreshRepo implements IRefreshTokenRepository {
     });
   }
 
-  public async rotateToken(input: RotateRefreshTokenInput): Promise<void> {
+  public async rotateToken(input: RotateRefreshTokenInput): Promise<boolean> {
     const existing = this.tokens.find((t) => t.id === input.oldTokenId);
-    if (existing) {
+    const claimed = existing !== undefined && existing.revokedAt === null;
+    if (claimed) {
+      const newId = `tok-${String(this.tokens.length + 1)}`;
       existing.revokedAt = new Date();
+      existing.replacedById = newId;
       this.tokens.push({
-        id: `tok-${String(this.tokens.length + 1)}`,
+        id: newId,
         familyId: input.familyId,
         tokenHash: input.newTokenHash,
         expiresAt: input.newExpiresAt,
         revokedAt: null,
+        replacedById: null,
         family: existing.family,
       });
     }
-    await Promise.resolve();
+    return Promise.resolve(claimed);
   }
 
   public async revokeFamily(familyId: string): Promise<void> {
@@ -199,9 +204,11 @@ class InMemoryPasswordResetRepo implements IPasswordResetRepository {
     userId: string,
     tokenHash: string,
     expiresAt: Date,
-  ): Promise<void> {
+    supersedeUntil: Date,
+  ): Promise<boolean> {
     for (const r of this.records) {
       if (r.userId === userId && r.usedAt === null && r.revokedAt === null) {
+        if (r.createdAt > supersedeUntil) return Promise.resolve(false);
         r.revokedAt = new Date();
       }
     }
@@ -219,7 +226,7 @@ class InMemoryPasswordResetRepo implements IPasswordResetRepository {
         email: u?.email ?? '',
       },
     });
-    await Promise.resolve();
+    return Promise.resolve(true);
   }
 
   public async findByTokenHash(tokenHash: string): Promise<PasswordResetTokenRecord | null> {
@@ -480,9 +487,36 @@ describe('AuthFacade', () => {
     const rotated = await facade.refresh(initial.refreshToken);
     expect(rotated.refreshToken).not.toBe(initial.refreshToken);
 
+    // Inside the grace window a replay is refused without touching the session
+    await expect(facade.refresh(initial.refreshToken)).rejects.toThrow(ConflictError);
+    expect(refreshRepo.revokedFamilies.size).toBe(0);
+
+    const spent = refreshRepo.tokens[0];
+    if (spent) spent.revokedAt = new Date(Date.now() - 11_000);
     await expect(facade.refresh(initial.refreshToken)).rejects.toThrow(UnauthorizedError);
     expect(refreshRepo.revokedFamilies.size).toBe(1);
     await expect(facade.refresh(rotated.refreshToken)).rejects.toThrow(UnauthorizedError);
+  });
+
+  it('lets one of two concurrent refreshes win without revoking the session', async () => {
+    const { facade, refreshRepo } = buildAuthFacade();
+    const initial = await facade.register(
+      { name: 'Bob', username: 'bob', email: 'bob@example.com', password: 'password123' },
+      { userAgent: null },
+    );
+
+    const results = await Promise.allSettled([
+      facade.refresh(initial.refreshToken),
+      facade.refresh(initial.refreshToken),
+    ]);
+
+    const won = results.filter((r) => r.status === 'fulfilled');
+    const lost = results.filter((r) => r.status === 'rejected');
+    expect(won).toHaveLength(1);
+    expect(lost).toHaveLength(1);
+    expect(lost[0]?.reason).toBeInstanceOf(ConflictError);
+    expect(refreshRepo.revokedFamilies.size).toBe(0);
+    await expect(facade.refresh(won[0]?.value.refreshToken)).resolves.toBeDefined();
   });
 
   it('rejects uppercase characters in registerBodySchema username', () => {

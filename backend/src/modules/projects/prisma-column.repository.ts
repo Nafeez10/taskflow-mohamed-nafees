@@ -79,6 +79,10 @@ export class PrismaColumnRepository implements IColumnReader, IColumnWriter {
     return this.listByProject(first.projectId, tx);
   }
 
+  public async lockById(columnId: string, tx: TransactionContext): Promise<void> {
+    await tx.$queryRaw`SELECT 1 FROM "project_columns" WHERE "id" = ${columnId}::uuid FOR UPDATE`;
+  }
+
   public async deleteById(columnId: string, tx?: TransactionContext): Promise<void> {
     await this.client(tx).projectColumn.delete({
       where: { id: columnId },

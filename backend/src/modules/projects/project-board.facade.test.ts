@@ -124,6 +124,7 @@ describe('ProjectBoardFacade', () => {
         }
         return created;
       },
+      lockById: () => Promise.resolve(),
       deleteById: (colId: string) => {
         const idx = columns.findIndex((c) => c.id === colId);
         if (idx >= 0) columns.splice(idx, 1);

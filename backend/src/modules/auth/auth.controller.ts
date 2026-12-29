@@ -1,5 +1,6 @@
 import type { CookieOptions, Request, Response } from 'express';
 import { env } from '../../config/env.js';
+import { ConflictError } from '../../shared/errors/app-error.js';
 import { requireCurrentUser } from '../../shared/http/async-handler.js';
 import { parseWithSchema } from '../../shared/http/validate.middleware.js';
 import type { AuthFacade } from './auth.facade.js';
@@ -101,7 +102,10 @@ export class AuthController {
         user: result.user,
       });
     } catch (error) {
-      res.clearCookie(env.COOKIE_NAME, this.clearRefreshCookieOptions());
+      // A lost rotation race must not clear the cookie the winning request just set.
+      if (!(error instanceof ConflictError)) {
+        res.clearCookie(env.COOKIE_NAME, this.clearRefreshCookieOptions());
+      }
       throw error;
     }
   };

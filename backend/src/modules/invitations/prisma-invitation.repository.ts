@@ -115,19 +115,20 @@ export class PrismaInvitationRepository implements IInvitationReader, IInvitatio
     });
   }
 
-  public async updateStatus(
+  public async closeIfPending(
     id: string,
-    status: InvitationStatus,
+    status: Exclude<InvitationStatus, 'PENDING'>,
     acceptedAt?: Date,
     tx?: TransactionContext,
-  ): Promise<void> {
-    await this.client(tx).projectInvitation.update({
-      where: { id },
+  ): Promise<boolean> {
+    const updated = await this.client(tx).projectInvitation.updateMany({
+      where: { id, status: 'PENDING' },
       data: {
         status,
         ...(acceptedAt !== undefined ? { acceptedAt } : {}),
       },
     });
+    return updated.count === 1;
   }
 
   public async refreshToken(

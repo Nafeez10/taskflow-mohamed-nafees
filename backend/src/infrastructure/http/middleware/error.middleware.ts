@@ -4,6 +4,7 @@ import { logger } from '../../../config/logger.js';
 import { AppError, NotFoundError } from '../../../shared/errors/app-error.js';
 import { formatZodFieldErrors } from '../../../shared/http/validate.middleware.js';
 import { mapPrismaError } from '../../database/prisma-error.mapper.js';
+import { stripQuery } from './request-logger.middleware.js';
 
 export const notFoundHandler: RequestHandler = (_req, _res, next) => {
   next(new NotFoundError('Route not found'));
@@ -39,7 +40,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   }
 
   logger.error(
-    { err, method: req.method, path: req.originalUrl },
+    { err, method: req.method, path: stripQuery(req.originalUrl) },
     'Unhandled internal server error',
   );
 

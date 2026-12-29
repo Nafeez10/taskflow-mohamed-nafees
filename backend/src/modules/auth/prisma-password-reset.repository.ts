@@ -25,26 +25,26 @@ export class PrismaPasswordResetRepository implements IPasswordResetRepository {
     userId: string,
     tokenHash: string,
     expiresAt: Date,
+    supersedeUntil: Date,
     tx: TransactionContext,
-  ): Promise<void> {
+  ): Promise<boolean> {
     await tx.passwordResetToken.updateMany({
       where: {
         userId,
         usedAt: null,
         revokedAt: null,
+        createdAt: { lte: supersedeUntil },
       },
       data: {
         revokedAt: new Date(),
       },
     });
 
-    await tx.passwordResetToken.create({
-      data: {
-        userId,
-        tokenHash,
-        expiresAt,
-      },
+    const created = await tx.passwordResetToken.createMany({
+      data: [{ userId, tokenHash, expiresAt }],
+      skipDuplicates: true,
     });
+    return created.count === 1;
   }
 
   public async findByTokenHash(
