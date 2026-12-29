@@ -1,6 +1,6 @@
 # Backend migration: Express/Prisma to Java/Spring Boot
 
-Status: proposed, revision 2, 2026-12-29. No Java has been written.
+Status: Java backend written on branch `java-migration`, not deployed. Revision 2, 2026-12-29.
 
 Revision 2 follows two independent AI reviews, one against the code and one against Spring, Flyway and Render. No human engineer has reviewed it yet. Items marked **[tested]** were observed by running code.
 
@@ -130,11 +130,14 @@ Facades become `@Service` classes and `container.ts` disappears. Add an interfac
 
 | Today | Java | Reason |
 |---|---|---|
-| Malformed JSON 500 **[tested]**, oversized body 500 | 400, 413 | Client errors; the frontend sends neither |
+| Oversized body 500 | 413 | Client error; the frontend never sends one |
 | Case-insensitive paths, trailing slash allowed **[tested]** | Exact match | The frontend uses neither |
 | `due_date` accepts anything `Date.parse` does | ISO date or date-time | The frontend sends `yyyy-MM-dd` |
 | Weak ETags | `Cache-Control: no-store` | Authenticated data |
 | Permission PATCH with an uppercase user ID commits, then returns 404 | 200 | Java compares UUIDs by value |
+| Every problem in a request is listed in `fields` | Only the first, when a value has the wrong JSON type or several IDs or query values are malformed | Still a 400 with the same `error` and `message`; the frontend reads only `message` |
+| A repeated query parameter is 400 | Its values are joined with a comma | The frontend never repeats one |
+| An empty body declared as JSON is treated as `{}` | Treated as missing, so `fields.root` | Still a 400, except on `PATCH /tasks/:id`, where Node returns 200 and changes nothing |
 | Production starts without Mailjet keys and logs secret links | Startup fails | Prevents a silent leak |
 
 ## 5. Data
@@ -152,7 +155,7 @@ Facades become `@Service` classes and `container.ts` disappears. Add an interfac
 
 ## 6. Defects in the Node backend
 
-### Fixed in the working tree, not yet committed or deployed
+### Fixed on this branch, not yet deployed
 
 Each race was reproduced on the original code, except accept against decline, which the reviewer reproduced separately.
 
@@ -160,6 +163,7 @@ Each race was reproduced on the original code, except accept against decline, wh
 |---|---|
 | One refresh token could be used several times at once, or a slightly late duplicate killed the winner's session | Atomic claim plus the 10 s window in section 4; the frontend retries on 409, then ends the session if still locked out |
 | Invite tokens were written to request logs | Query strings are stripped from URLs, `Referer` and error logs |
+| Malformed JSON was logged with its raw body, including any password | 400 without logging it |
 | Deleting a column permanently deleted tasks being added to it | The column row is locked first; the late insert gets 400 |
 | Accept, revoke and decline could all succeed on one invitation | Each only acts on a `PENDING` row |
 | Simultaneous forgot-password requests returned 409 for real accounts only | Uniform 200, one link |
