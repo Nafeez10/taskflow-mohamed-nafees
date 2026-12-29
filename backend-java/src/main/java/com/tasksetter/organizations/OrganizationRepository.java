@@ -153,6 +153,12 @@ public class OrganizationRepository {
 
     /** Must run in a transaction. */
     void replacePermissions(UUID orgId, UUID userId, Collection<OrgPermission> permissions) {
+        // Without the lock, two simultaneous changes would store the union of both sets.
+        db.sql("SELECT 1 FROM organization_members WHERE organization_id = :orgId AND user_id = :userId FOR UPDATE")
+                .param("orgId", orgId)
+                .param("userId", userId)
+                .query()
+                .listOfRows();
         db.sql("DELETE FROM organization_member_permissions WHERE organization_id = :orgId AND user_id = :userId")
                 .param("orgId", orgId)
                 .param("userId", userId)

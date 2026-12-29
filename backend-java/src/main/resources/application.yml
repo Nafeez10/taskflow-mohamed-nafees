@@ -24,16 +24,23 @@ server:
   # Take the client IP from the proxy's X-Forwarded-For entry. "framework" would trust the client's.
   request.header.forwarded.strategy: web-server
   tomcat.threads:
-    max: 20
+    # Well above the pool of 5, so that /livez still answers while requests wait for the database.
+    max: 100
     min-spare: 2
 
 spring:
   application.name: tasksetter-backend
   main.banner-mode: off
   web.resources.add-mappings: false
+  # Both would read bodies before authentication and the size limit; the API accepts only JSON.
+  mvc.formcontent.filter.enabled: false
+  servlet.multipart.enabled: false
   flyway:
     # The existing database is baselined once by hand; see docs/java-migration-plan.md.
     baseline-on-migrate: false
+    # The database may be waking up too.
+    connect-retries: 5
 
 logging.level:
-  root: ${LOG_LEVEL:info}
+  # Not the root logger: at debug level, Spring logs request bodies and tokens.
+  com.tasksetter: ${LOG_LEVEL:info}

@@ -27,12 +27,18 @@ class CorsHeadersFilter extends OncePerRequestFilter {
         this.allowedOrigin = properties.corsOrigin().toString();
     }
 
+    /** Browsers hide an error from the frontend unless it carries these headers too. */
+    @Override
+    protected boolean shouldNotFilterErrorDispatch() {
+        return false;
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         response.setHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, allowedOrigin);
         response.setHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true");
-        response.addHeader(HttpHeaders.VARY, HttpHeaders.ORIGIN);
+        response.setHeader(HttpHeaders.VARY, HttpHeaders.ORIGIN);
 
         if (HttpMethod.OPTIONS.matches(request.getMethod())) {
             response.setHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS, "GET,POST,PUT,PATCH,DELETE,OPTIONS");

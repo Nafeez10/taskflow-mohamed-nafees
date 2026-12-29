@@ -2,6 +2,7 @@ package com.tasksetter.infrastructure.security;
 
 import com.tasksetter.infrastructure.http.ErrorResponse;
 import com.tasksetter.shared.ApiException;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -65,6 +66,8 @@ class SecurityConfig {
                         .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'self'")))
                 .addFilterBefore(new BearerTokenFilter(tokens, users, PUBLIC_ROUTES), AuthorizationFilter.class)
                 .authorizeHttpRequests(requests -> requests
+                        // Otherwise a failure in a filter would look like a 401, and clients would log out.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(PUBLIC_ROUTES).permitAll()
                         .requestMatchers(UNVERIFIED_ROUTES).authenticated()
                         // Also covers unknown routes, so they reveal nothing to anonymous clients.

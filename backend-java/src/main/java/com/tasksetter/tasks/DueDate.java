@@ -28,7 +28,7 @@ final class DueDate {
         if (!text.contains("T")) {
             return LocalDate.parse(text);
         }
-        boolean hasOffset = text.matches(".*T.*(Z|[+-]\\d{2}:\\d{2})");
+        boolean hasOffset = text.matches("[^T]*T[^T]*(Z|[+-]\\d{2}:\\d{2})");
         return hasOffset
                 ? OffsetDateTime.parse(text).withOffsetSameInstant(ZoneOffset.UTC).toLocalDate()
                 : LocalDateTime.parse(text).toLocalDate();

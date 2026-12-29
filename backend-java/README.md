@@ -20,6 +20,8 @@ Use an **empty** database, which Flyway fills. Startup fails on a database creat
 With `NODE_ENV=production`, startup also fails without the Mailjet keys. `ALLOW_CONSOLE_EMAIL=true` overrides
 that and logs the links instead, so use it only for tests.
 
+`LOG_LEVEL=silent` and durations with spaces, such as `15 minutes`, work in Node but not here; use `off` and `15m`.
+
 `/health` queries the database. Point the host's frequent health checks at `/livez`, which does not.
 
 ## Test

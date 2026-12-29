@@ -9,9 +9,12 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** The same rule as the Node backend's. {@code @Email} is looser: it accepts "user@localhost". */
+/**
+ * The same rule as the Node backend's. {@code @Email} is looser: it accepts "user@localhost".
+ * The label count is bounded because an unbounded group overflows the stack on long input.
+ */
 @Pattern(
-        regexp = "(?!\\.)(?!.*\\.\\.)[A-Z0-9_'+\\-.]*[A-Z0-9_+-]@([A-Z0-9][A-Z0-9\\-]*\\.)+[A-Z]{2,}",
+        regexp = "(?!\\.)(?!.*\\.\\.)[A-Z0-9_'+\\-.]*[A-Z0-9_+-]@([A-Z0-9][A-Z0-9\\-]*\\.){1,127}[A-Z]{2,}",
         flags = Pattern.Flag.CASE_INSENSITIVE)
 @ReportAsSingleViolation
 @Constraint(validatedBy = {})

@@ -17,6 +17,10 @@ class DataSourceConfig {
         dataSource.setPassword(url.password());
         dataSource.setMaximumPoolSize(5);
         dataSource.setMinimumIdle(0);
+        // Bound every wait, so that a stalled database cannot occupy all request threads.
+        dataSource.setConnectionTimeout(10_000);
+        dataSource.addDataSourceProperty("socketTimeout", "30");
+        dataSource.addDataSourceProperty("tcpKeepAlive", "true");
         return dataSource;
     }
 }

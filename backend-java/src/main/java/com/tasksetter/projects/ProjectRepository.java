@@ -176,6 +176,12 @@ public class ProjectRepository {
 
     /** Must run in a transaction. */
     public void replacePermissions(UUID projectId, UUID userId, Collection<ProjectPermission> permissions) {
+        // Without the lock, two simultaneous changes would store the union of both sets.
+        db.sql("SELECT 1 FROM project_contributors WHERE project_id = :projectId AND user_id = :userId FOR UPDATE")
+                .param("projectId", projectId)
+                .param("userId", userId)
+                .query()
+                .listOfRows();
         db.sql("DELETE FROM project_contributor_permissions WHERE project_id = :projectId AND user_id = :userId")
                 .param("projectId", projectId)
                 .param("userId", userId)

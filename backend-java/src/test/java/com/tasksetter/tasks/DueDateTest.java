@@ -2,8 +2,10 @@ package com.tasksetter.tasks;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -22,6 +24,12 @@ class DueDateTest {
     })
     void convertsToTheUtcDate(String raw, LocalDate expected) {
         assertThat(DueDate.parse(raw)).isEqualTo(expected);
+    }
+
+    @Test
+    void rejectsLongInputQuickly() {
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () ->
+                assertThatThrownBy(() -> DueDate.parse("T".repeat(500_000))).isInstanceOf(DateTimeException.class));
     }
 
     @Test

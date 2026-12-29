@@ -12,7 +12,8 @@ import org.springframework.web.client.RestClient;
 @Configuration
 class EmailConfig {
 
-    private static final Duration TIMEOUT = Duration.ofSeconds(5);
+    /** Long because the first TLS handshake after a cold start takes many seconds on a 0.1 CPU host. */
+    private static final Duration TIMEOUT = Duration.ofSeconds(30);
 
     @Bean
     EmailSender emailSender(AppProperties properties, RestClient.Builder builder) {
