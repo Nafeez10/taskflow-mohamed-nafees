@@ -169,6 +169,11 @@ describe('request bodies', () => {
     expect(expectOk(res, 201, ORGANIZATION).name).toBe('Zoë 😀');
   });
 
+  it('answers in JSON whatever the client accepts', async () => {
+    const res = await create({ body: { name: 'x' }, headers: { Accept: 'text/html' } });
+    expectOk(res, 201, ORGANIZATION);
+  });
+
   it('malformed JSON', async () => {
     for (const raw of ['{"name":', '{name:"x"}', 'null', '"x"']) {
       const res = await create({ raw, contentType: 'application/json' });

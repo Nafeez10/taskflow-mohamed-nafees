@@ -252,6 +252,8 @@ export class PrismaOrganizationRepository implements IOrganizationReader, IOrgan
     tx?: TransactionContext,
   ): Promise<void> {
     const db = this.client(tx);
+    // Without the lock, two simultaneous changes would store the union of both sets.
+    await db.$queryRaw`SELECT 1 FROM "organization_members" WHERE "organization_id" = ${orgId}::uuid AND "user_id" = ${userId}::uuid FOR UPDATE`;
     await db.organizationMemberPermission.deleteMany({
       where: { organizationId: orgId, userId },
     });

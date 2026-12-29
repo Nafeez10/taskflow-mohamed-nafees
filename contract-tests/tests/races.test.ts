@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { expectError, expectOk } from '../src/assert.js';
 import { count, holdRows, q } from '../src/db.js';
 import { del, patch, post, type Reply } from '../src/http.js';
-import { column, invitation, org, project, projectPermissions, row, task, user, type Project, type User } from '../src/seed.js';
+import { column, contributor, invitation, member, org, orgPermissions, project, projectPermissions, row, task, user, type Project, type User } from '../src/seed.js';
 
 // Races within refresh, password reset, registration and resending live with those endpoints.
 // One at a time: blocked requests occupy database connections, and the service may have only a few.
@@ -109,6 +109,28 @@ describe('closing one invitation twice', { concurrent: false }, () => {
     }
     // Revoking or declining an accepted invitation still answers 204 (a known, deferred defect).
     replies.forEach((res, i) => { if (kinds[i] !== 'accept') expectOk(res, 204); });
+  });
+});
+
+describe('changing the permissions of one member twice at once', { concurrent: false }, () => {
+  it('stores one of the two sets, never a mix', async () => {
+    const { owner, p } = await setup();
+    const u = await user();
+    await member(p.orgId, u);
+    await contributor(p, u, []);
+    const change = (path: string, permissions: string[]) => (): Promise<Reply> =>
+      patch(`${path}/members/${u.id}/permissions`, { token: owner.token, body: { permissions } });
+
+    const inProject = `/projects/${p.id}`;
+    for (const res of await collide('SELECT 1 FROM project_contributors WHERE project_id = $1', p.id,
+      change(inProject, ['PROJECT_VIEW', 'TASK_EDIT']), change(inProject, ['PROJECT_VIEW', 'TASK_DELETE']))) expectOk(res, 200);
+    const stored = (await projectPermissions(p.id, u.id)).sort();
+    expect([['PROJECT_VIEW', 'TASK_EDIT'], ['PROJECT_VIEW', 'TASK_DELETE'].sort()]).toContainEqual(stored);
+
+    const inOrg = `/organizations/${p.orgId}`;
+    for (const res of await collide('SELECT 1 FROM organization_members WHERE organization_id = $1', p.orgId,
+      change(inOrg, ['ORG_UPDATE']), change(inOrg, ['ORG_CREATE_PROJECT']))) expectOk(res, 200);
+    expect(await orgPermissions(p.orgId, u.id)).toHaveLength(1);
   });
 });
 

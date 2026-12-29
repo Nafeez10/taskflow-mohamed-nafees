@@ -166,6 +166,7 @@ Each race was reproduced on the original code, except accept against decline, wh
 | Malformed JSON was logged with its raw body, including any password | 400 without logging it |
 | Deleting a column permanently deleted tasks being added to it | The column row is locked first; the late insert gets 400 |
 | Accept, revoke and decline could all succeed on one invitation | Each only acts on a `PENDING` row |
+| Two simultaneous permission changes for one member stored the union of both, leaving extra rights | The member row is locked first |
 | Simultaneous forgot-password requests returned 409 for real accounts only | Uniform 200, one link |
 
 Java must reproduce the **fixed** behaviour.
@@ -180,6 +181,7 @@ Java must reproduce the **fixed** behaviour.
 | Resend does not re-check that the invitation is pending | Can email a dead link |
 | Revoke or decline just after an accept returns 204 | UI says "revoked" although the person joined |
 | Refresh shares the login rate limit, and the login page shows a 429 as wrong credentials | Users on a shared IP can be locked out with a misleading message |
+| A task assigned while the member is being removed keeps the assignment | Stale assignee on the task; it grants no access |
 | If logout fails, the cookie survives | The next page load signs the user back in |
 
 A Mailjet timeout in Java must log and continue for registration. A bare timeout would make the second defect more frequent.
