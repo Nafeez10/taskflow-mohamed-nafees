@@ -10,7 +10,7 @@ Rewrite the 45-endpoint Express backend as one Spring Boot service, against the 
 
 What decides success:
 
-1. **Hosting.** In a local simulation of Render's free tier (0.1 CPU, 512 MB), Spring Boot took about 190–290 s to become healthy, against 133 s for Node **[tested; few, noisy runs]**. Assume the free tier is not good enough until measured otherwise.
+1. **Hosting.** In a local simulation of Render's free tier (0.1 CPU, 512 MB), Spring Boot took about 190–290 s to become healthy, against 133 s for Node **[tested; few, noisy runs]**. The owner has accepted slow cold starts and chosen to stay on the free tier, so the work is to make waking up *reliable*, not fast.
 2. **Coverage.** Most endpoints have no HTTP-level test. Equivalence cannot be shown without a contract suite.
 
 **Out of scope:** new features, schema changes, microservices, and frontend changes other than the API URL.
@@ -38,7 +38,8 @@ The frontend reads only the HTTP status and `message` from errors. Preserve `err
 | Runtime | Java 25, Spring Boot 4.2.x | 4.2 has open-source support to 2027-12-31; 4.0 ends 2026-12-31. |
 | Build | Maven wrapper | Conventional; no global install. |
 | Web | Spring MVC | The workload is blocking JDBC. |
-| Persistence | `JdbcClient` with explicit SQL | See below. |
+| Persistence | `JdbcClient` with explicit SQL | Decided 2026-12-29. See below. |
+| Hosting | Render free tier, Docker | Decided 2026-12-29. Slow cold starts are accepted. |
 | Migrations | Flyway | See section 5. |
 | Auth | Spring Security chain, custom bearer filter, Nimbus JWT | The user is loaded per request, with specific error bodies. |
 | Validation | Bean Validation on request records | Plus an explicit "field present" wrapper for PATCH. |
@@ -48,7 +49,7 @@ The frontend reads only the HTTP status and `message` from errors. Preserve `err
 
 Boot 4 differs from most online examples: Jackson 3 lives in `tools.jackson`, and you need `spring-boot-starter-webmvc`, `spring-boot-starter-flyway`, `flyway-database-postgresql` and per-technology test starters.
 
-**Why not JPA?** Repositories return flat read models and use conditional updates. Hibernate flushes inserts before updates and deletes, which breaks "revoke the old token, insert the new one" against the partial unique indexes. Five tables have composite keys, and enum types have quoted mixed-case names. If learning JPA is itself a goal, it is workable: use `@Modifying` queries for every write in trap 2.
+**Why not JPA?** Repositories return flat read models and use conditional updates. Hibernate flushes inserts before updates and deletes, which breaks "revoke the old token, insert the new one" against the partial unique indexes. Five tables have composite keys, and enum types have quoted mixed-case names.
 
 **`JdbcClient` rules [tested].** The naive form of each fails at runtime:
 
@@ -188,12 +189,14 @@ Worth doing even if the migration stops here.
 - Review and commit the fixes. Deploy the **frontend first**: an old frontend treats the new 409 as logged out until reload.
 - **Gate:** deployed, with no rise in 401s on `/auth/refresh`.
 
-### Phase 1: Hosting decision (go/no-go)
-- Decide first whether a paid instance is acceptable (section 11).
+### Phase 1: Free-tier spike
+The host is decided. This phase checks that Java *works* there and tunes it; speed alone does not stop the project.
 - Minimal Boot app with Security, JDBC, Flyway and one bcrypt login, in Docker, since Render has no native Java runtime.
-- AOT cache: extract the jar, run training with Flyway disabled and dummy config, and use the same JRE, GC flag and directory at runtime. Without this the image build fails, because training starts the app with no database **[tested]**. In CI, check that the cache loads. It gave little gain in the simulation.
-- Deploy to a throwaway service and database. Take the median of 5 cold starts, memory, and login latency for both stacks. Log the raw `X-Forwarded-For`, including a request with a forged header.
-- **Gate:** no out-of-memory restarts, and a cold start under a limit agreed beforehand (suggested: 60 s, or an always-on instance). If it fails: paid instance, another host, or a GraalVM native image, in that order.
+- Start with Serial GC, `-Xmx256m`, a pool of at most 5, and few Tomcat threads. The simulation used about 200-230 MiB of the 512 MB.
+- AOT cache: extract the jar, run training with Flyway disabled and dummy config, and use the same JRE, GC flag and directory at runtime. Without this the image build fails, because training starts the app with no database **[tested]**. In CI, check that the cache loads. It gave little gain in the simulation, so drop it if Render shows the same.
+- Deploy to a throwaway service and database. Record the median of 5 cold starts, memory, and login latency for both stacks. Log the raw `X-Forwarded-For`, including a request with a forged header.
+- Open the real frontend against the sleeping service. Check what the first request does (waits, or fails with an error), that the cold-start message appears, and that reloading while it wakes does not log the user out.
+- **Gate:** no out-of-memory restarts, the service always wakes and passes Render's deploy health check, and the first visit after sleep recovers without a manual fix. If the first request fails while waking, add a frontend retry before cutover.
 
 ### Phase 2: Contract suite and CI
 - Black-box TypeScript tests taking `BASE_URL`, seeding tokens directly in the DB.
@@ -266,7 +269,8 @@ Reversing cookie/body precedence would fix the rollback case but adds a new logo
 
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
-| Free tier too slow for the JVM | High | High | Decide on paid hosting first; Phase 1 gate |
+| First visit after sleep takes minutes | High | Accepted | Cold-start message; Phase 1 checks that it recovers |
+| Java runs out of memory in 512 MB | Low | High | Heap cap, small pool; Phase 1 gate |
 | Authorization regression | Medium | High | Role matrix; policies ported before endpoints; human review |
 | Quota exhaustion takes down both services | Medium | High | Liveness check without DB, small pool, no keep-alive pingers, weekly usage check |
 | Untested behaviour differs | Medium | Medium | Differential run in Phase 6 |
@@ -277,10 +281,14 @@ Reversing cookie/body precedence would fix the rollback case but adds a new logo
 
 - All 45 endpoints pass the contract suite on Java, with only the accepted differences.
 - Tokens and passwords are proven interchangeable in both directions.
-- Production meets the cold-start limit agreed in Phase 1.
+- Production wakes reliably from sleep, with no out-of-memory restarts.
 - 14 days in production without rollback; Node removed; docs updated.
 
-## 11. Open decisions
+## 11. Decisions made
 
-1. **Hosting:** is a paid always-on instance acceptable? If not, this migration probably makes the app noticeably worse for users, and it is worth asking whether to do it at all.
-2. **Persistence:** `JdbcClient` as recommended, or JPA because it is a learning or portfolio goal?
+Both by the owner on 2026-12-29:
+
+1. **Persistence:** `JdbcClient` with plain SQL.
+2. **Hosting:** Render free tier, accepting slow cold starts.
+
+A paid always-on instance remains the simplest fix if the wait becomes a problem. It needs no code change.
