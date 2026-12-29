@@ -1,0 +1,39 @@
+# Environment variable names match the Node backend, so both can share one configuration.
+app:
+  environment: ${NODE_ENV:development}
+  database-url: ${DATABASE_URL:}
+  jwt-access-secret: ${JWT_ACCESS_SECRET:}
+  jwt-access-expires-in: ${JWT_ACCESS_EXPIRES_IN:15m}
+  refresh-token-ttl-days: ${REFRESH_TOKEN_TTL_DAYS:7}
+  invitation-ttl-days: ${INVITATION_TTL_DAYS:7}
+  cookie-name: ${COOKIE_NAME:taskflow_refresh_token}
+  cookie-same-site: ${COOKIE_SAME_SITE:lax}
+  cookie-secure: ${COOKIE_SECURE:false}
+  cors-origin: ${CORS_ORIGIN:http://localhost:5173}
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  mailjet-api-key: ${MAILJET_API_KEY:}
+  mailjet-secret-key: ${MAILJET_SECRET_KEY:}
+  mailjet-from-email: ${MAILJET_FROM_EMAIL:noreply@taskflow.local}
+  mailjet-from-name: ${MAILJET_FROM_NAME:TaskFlow}
+  # Console email logs secret links, so production must opt in explicitly.
+  allow-console-email: ${ALLOW_CONSOLE_EMAIL:false}
+
+server:
+  port: ${PORT:4000}
+  shutdown: graceful
+  # Take the client IP from the proxy's X-Forwarded-For entry. "framework" would trust the client's.
+  request.header.forwarded.strategy: web-server
+  tomcat.threads:
+    max: 20
+    min-spare: 2
+
+spring:
+  application.name: tasksetter-backend
+  main.banner-mode: off
+  web.resources.add-mappings: false
+  flyway:
+    # The existing database is baselined once by hand; see docs/java-migration-plan.md.
+    baseline-on-migrate: false
+
+logging.level:
+  root: ${LOG_LEVEL:info}

@@ -40,3 +40,6 @@ lerna-debug.log*
 # Vite / Frontend specific
 frontend/dist-ssr/
 frontend/*.local
+
+# Java
+target/
