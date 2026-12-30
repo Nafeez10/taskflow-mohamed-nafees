@@ -1,6 +1,9 @@
 # Backend migration: Express/Prisma to Java/Spring Boot
 
-Status: Java backend written on branch `java-migration`, not deployed. Revision 2, 2026-12-29.
+Status, 2026-12-30: the Java backend is written and the Node backend has been removed from the repository
+(tag `node-backend-final`) at the owner's request, earlier than phase 8 planned. Not deployed yet.
+**To deploy, follow [the README](../README.md#moving-production-from-the-node-backend), which replaces phases 0, 1, 7 and 8 and the steps in section 8.**
+The rest is kept as the record of decisions, contract details and accepted differences. Paths under `backend/` refer to that tag.
 
 Revision 2 follows two independent AI reviews, one against the code and one against Spring, Flyway and Render. No human engineer has reviewed it yet. Items marked **[tested]** were observed by running code.
 

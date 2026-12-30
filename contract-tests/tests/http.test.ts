@@ -94,11 +94,7 @@ describe('response headers', () => {
   it('allow no shared caching of private data', async () => {
     const u = await user();
     const res = await get('/organizations', { token: u.token });
-    // Accepted difference: Node sends a weak ETag and no Cache-Control, Java sends no-store.
-    const weakEtag = res.headers.get('etag')?.startsWith('W/') ?? false;
-    const noStore = res.headers.get('cache-control')?.includes('no-store') ?? false;
-    expect(weakEtag || noStore).toBe(true);
-    expect(res.headers.get('cache-control') ?? '').not.toContain('public');
+    expect(res.headers.get('cache-control')).toContain('no-store');
   });
 });
 
@@ -119,11 +115,10 @@ describe('unknown routes', () => {
     expectError(await call(method, path, { token: ok.token }), 404, 'not found', { message: 'Route not found' });
   });
 
-  it('path case and trailing slashes', async () => {
+  it('paths match exactly, including case and trailing slashes', async () => {
     const u = await user();
     for (const path of ['/Organizations', '/organizations/']) {
-      // Accepted difference: Express matches loosely (200), Java matches exactly (404).
-      expect([200, 404]).toContain((await get(path, { token: u.token })).status);
+      expect((await get(path, { token: u.token })).status).toBe(404);
     }
   });
 });
@@ -151,12 +146,9 @@ describe('request bodies', () => {
   });
 
   it('an empty body declared as JSON is a validation error', async () => {
-    // Accepted difference: Node treats it as {}, Java as missing.
-    const expectEmpty = (res: Reply, ...fields: string[]): void =>
-      expectInvalid(res, ...(res.body?.fields?.root === undefined ? fields : ['root']));
     const empty = { raw: '', contentType: 'application/json' };
-    expectEmpty(await create(empty), 'name');
-    expectEmpty(await post('/auth/login', empty), 'emailOrUsername', 'password');
+    expectInvalid(await create(empty), 'root');
+    expectInvalid(await post('/auth/login', empty), 'root');
   });
 
   it('an array is a validation error at the root', async () => {
@@ -183,8 +175,7 @@ describe('request bodies', () => {
 
   it('size: well under 1 MB is parsed, well over it is not', async () => {
     expectInvalid(await create({ body: { name: 'x', description: 'd'.repeat(900_000) } }), 'description');
-    // Accepted difference: Node answers 500, Java 413.
-    expect([413, 500]).toContain((await create({ body: { name: 'd'.repeat(1_500_000) } })).status);
+    expect((await create({ body: { name: 'd'.repeat(1_500_000) } })).status).toBe(413);
   });
 });
 

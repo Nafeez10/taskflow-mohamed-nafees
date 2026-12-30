@@ -28,7 +28,7 @@ async function expectSession(res: Reply, status: number, u: { id?: string; email
   expect(jwt.claims).toMatchObject({ sub: body.user.id, email: u.email });
   expect(jwt.claims.exp - jwt.claims.iat).toBe(900);
 
-  // Stored as plain sha256 hex, so that either backend can redeem the other's tokens.
+  // Stored as plain sha256 hex, so that tokens issued by the previous Node backend stay valid.
   const stored = await one(
     `SELECT f.user_id, f.revoked_at AS family_revoked, t.revoked_at, t.replaced_by_id,
             extract(epoch FROM t.expires_at - now())::float AS ttl
@@ -221,7 +221,7 @@ describe('passwords over 72 bytes', () => {
     expect((await login(a.email, prefix)).status).toBe(401);
   });
 
-  it('hashed by the Node backend still verify', async () => {
+  it('hashed by the previous Node backend still verify', async () => {
     const u = await user({ hash: '$2b$12$QQwc5okngSTEYWFaI/7teeBJ1Koo8RhlMTZicQ8g7jg73dN4iBCy6' });
     expect((await login(u.email, long)).status).toBe(200);
     expect((await login(u.email, prefix)).status).toBe(401);
@@ -341,8 +341,8 @@ describe('verification status and resending', () => {
     await verificationToken(u.id, { age: 61 });
     const replies = await Promise.all(Array.from({ length: 4 }, () => resend(u.token)));
     const statuses = replies.map((r) => r.status);
-    // More than one can succeed: Node may read the cooldown before another request commits, and then
-    // supersede that request's brand-new token. An implementation that admits only one passes too.
+    // More than one may succeed: a request can read the cooldown before another commits, and then
+    // supersede that request's brand-new token.
     expect(statuses).toContain(200);
     // The others see the unique index (409) or the winner's cooldown (429).
     for (const s of statuses.filter((x) => x !== 200)) expect([409, 429]).toContain(s);

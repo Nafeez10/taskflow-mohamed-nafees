@@ -128,12 +128,10 @@ describe('due dates', () => {
     expect(expectOk(await update(id, owner, { due_date: sent }), 200, TASK).due_date).toBe(stored);
   });
 
-  it('formats only JavaScript understands', async () => {
+  it('rejects dates that do not exist or are not ISO', async () => {
     const { owner, p } = await setup();
-    // Accepted difference: Node takes anything Date.parse does, Java only real ISO dates.
-    // February 30 becomes March 2 in Node.
     for (const due_date of ['2026-02-30', '12/29/2026', 'Dec 29, 2026', '2026']) {
-      expect([201, 400]).toContain((await create(p, owner, { title: 'x', due_date })).status);
+      expectInvalid(await create(p, owner, { title: 'x', due_date }), 'due_date');
     }
   });
 });

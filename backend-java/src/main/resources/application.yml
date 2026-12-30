@@ -1,4 +1,3 @@
-# Environment variable names match the Node backend, so both can share one configuration.
 app:
   environment: ${NODE_ENV:development}
   database-url: ${DATABASE_URL:}
@@ -36,8 +35,10 @@ spring:
   mvc.formcontent.filter.enabled: false
   servlet.multipart.enabled: false
   flyway:
-    # The existing database is baselined once by hand; see docs/java-migration-plan.md.
-    baseline-on-migrate: false
+    # Set to true for the first start on a database created by the previous Prisma backend, whose four
+    # migrations are V1 to V4 here. It has no effect once Flyway's history table exists.
+    baseline-on-migrate: ${ADOPT_PRISMA_DATABASE:false}
+    baseline-version: 4
     # The database may be waking up too.
     connect-retries: 5
 

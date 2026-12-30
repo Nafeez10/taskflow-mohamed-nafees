@@ -1,19 +1,12 @@
 #!/usr/bin/env bash
 # Runs the contract suite against a freshly built service and an empty, disposable database.
-#   ./run.sh node|java [vitest arguments...]
+#   ./run.sh [vitest arguments...]
 set -euo pipefail
 
-FLAVOR="${1:-}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-case "$FLAVOR" in
-  node) SERVICE_DIR="$HERE/../backend" ;;
-  java) SERVICE_DIR="$HERE/../backend-java" ;;
-  *) echo "usage: $0 node|java [vitest arguments...]" >&2; exit 2 ;;
-esac
-shift
-[ -f "$SERVICE_DIR/Dockerfile" ] || { echo "No Dockerfile in $SERVICE_DIR" >&2; exit 2; }
+SERVICE_DIR="$HERE/../backend-java"
 
-ID="taskflow-contract-$FLAVOR-$$-$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')"
+ID="taskflow-contract-$$-$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')"
 WORK="$(mktemp -d)"
 LOG="$WORK/service.log"
 LOCK="$HERE/.install.lock"
@@ -57,8 +50,7 @@ if ! installed; then
   rmdir "$LOCK"; HOLDS_LOCK=
 fi
 
-echo "Building $FLAVOR image..."
-# BuildKit only sends the files the Dockerfile copies, so backend/.env never leaves the disk.
+echo "Building the backend image..."
 # The tag is this run's own: a shared one would be taken over by another copy, removing the image under us.
 DOCKER_BUILDKIT=1 docker build --quiet --tag "$ID" "$SERVICE_DIR" >/dev/null
 

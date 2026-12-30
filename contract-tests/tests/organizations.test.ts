@@ -288,8 +288,7 @@ describe('changing member permissions', () => {
     const { owner, o } = await setup();
     const m = await user();
     await member(o.id, m);
-    // Accepted difference: both save the change, but Node then answers 404 and Java 200.
-    expect([200, 404]).toContain((await setPermissions(o, owner, m.id.toUpperCase(), { preset: 'ADMIN' })).status);
+    expectOk(await setPermissions(o, owner, m.id.toUpperCase(), { preset: 'ADMIN' }), 200);
     expect(await orgPermissions(o.id, m.id)).toEqual(sorted(ORG_ADMIN));
   });
 });

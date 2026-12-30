@@ -101,10 +101,11 @@ export function expectError(
 
 export const expectInvalid = (res: Reply, ...fields: string[]): void =>
   expectError(res, 400, 'validation failed', { message: 'Validation failed', fields });
+
 /**
- * Accepted difference: when a request has several problems and one is a wrong JSON type or enum value,
- * or when several IDs or query values are malformed, Node lists them all in `fields` and Java only the
- * first. Use this for exactly those inputs; everything else must match with expectInvalid.
+ * When a request has several problems and one is a wrong JSON type or enum value, or when several IDs
+ * or query values are malformed, the service may name only the first in `fields`. Use this for exactly
+ * those inputs, and expectInvalid for everything else.
  */
 export function expectInvalidSome(res: Reply, ...fields: string[]): void {
   const reported = Object.keys(res.body?.fields ?? {});

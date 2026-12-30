@@ -2,7 +2,7 @@
   "name": "taskflow-contract-tests",
   "version": "1.0.0",
   "private": true,
-  "description": "Black-box HTTP contract suite for the TaskFlow backend (Node or Java)",
+  "description": "Black-box HTTP contract suite for the backend",
   "type": "module",
   "engines": {
     "node": ">=20"

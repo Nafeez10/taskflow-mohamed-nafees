@@ -264,10 +264,8 @@ describe('project members', () => {
     const { owner, p } = await setup();
     const u = await user();
     await contributor(p, u, VIEWER);
-    // Accepted difference: Java compares by value (200). Unlike for organizations, Node changes nothing here.
-    const res = await setPermissions(p, owner, u.id.toUpperCase(), { preset: 'EDITOR' });
-    expect([200, 404]).toContain(res.status);
-    expect(await projectPermissions(p.id, u.id)).toEqual(sorted(res.status === 200 ? EDITOR : VIEWER));
+    expectOk(await setPermissions(p, owner, u.id.toUpperCase(), { preset: 'EDITOR' }), 200);
+    expect(await projectPermissions(p.id, u.id)).toEqual(sorted(EDITOR));
   });
 
   it('lose their assignments in this project only when removed', async () => {

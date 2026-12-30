@@ -9,28 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  node-backend:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
-      - run: npm ci
-      - run: npx prisma generate
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm run test:unit
-        env:
-          DATABASE_URL: postgresql://unused:unused@localhost:5432/unused
-          JWT_ACCESS_SECRET: only-used-by-the-unit-tests-in-ci-0000
-
-  java-backend:
+  backend:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -60,10 +39,6 @@ jobs:
 
   contract:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        backend: [node, java]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -71,4 +46,4 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: contract-tests/package-lock.json
-      - run: contract-tests/run.sh ${{ matrix.backend }}
+      - run: contract-tests/run.sh

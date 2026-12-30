@@ -1,9 +1,9 @@
 # TaskSetter
 
-**TaskSetter** is a full-stack, multi-tenant project management and Kanban platform built with **React 19 + TypeScript + Vite** on the frontend and a **Domain-Sliced Modular Monolith (Express 5 + TypeScript + Prisma + PostgreSQL)** on the backend.
+**TaskSetter** is a full-stack, multi-tenant project management and Kanban platform built with **React 19 + TypeScript + Vite** on the frontend and a **Domain-Sliced Modular Monolith (Java 25 + Spring Boot + PostgreSQL)** on the backend.
 
 - **Live Frontend (Firebase Hosting):** https://tasksetter.web.app
-- **Backend API (Render):** https://tasksetter-backend.onrender.com
+- **Backend API:** Render (Docker web service)
 - **Database:** Prisma Postgres (PostgreSQL)
 - **Repository:** https://github.com/Nafeez10/taskflow-mohamed-nafees
 
@@ -28,21 +28,22 @@
 ## 2. Tech Stack
 
 - **Frontend (`/frontend`):** React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui (`@base-ui/react`), SWR, Axios, React Hook Form, Zod, `@dnd-kit`, `lucide-react`, `next-themes`, `sonner`
-- **Backend (`/backend`):** Node.js 20, Express 5, TypeScript (strict, zero `any`), Prisma ORM (`@prisma/client`), PostgreSQL, Zod, bcryptjs, `jsonwebtoken`, Pino logger, Helmet, `express-rate-limit`, `node-mailjet`
-- **Testing & Tooling:** Vitest, Supertest, ESLint, Docker & Docker Compose
+- **Backend (`/backend-java`):** Java 25, Spring Boot 4 (Web MVC, Security, Validation), `JdbcClient` with plain SQL, Flyway, HikariCP, PostgreSQL, bcrypt, Mailjet
+- **Testing & Tooling:** JUnit 6, a black-box HTTP contract suite (`/contract-tests`, Vitest), ESLint, Docker & Docker Compose, GitHub Actions
 - **Deployment:** Firebase Hosting (frontend), Render (backend Web Service), Prisma Postgres (managed PostgreSQL)
 
 ---
 
 ## 3. Architecture
 
-### Backend (`/backend`)
-- `src/config/`: Zod-validated runtime environment (`env.ts`) and structured `pino` logger.
-- `src/shared/`: Domain-agnostic kernel (`AppError`, `IUnitOfWork`, `IEmailSender`, `IPasswordHasher`, `ITokenService`, RBAC permission catalog/presets, `validateRequest`, `asyncHandler`).
-- `src/infrastructure/`: Concrete adapters (`PrismaClient`, `PrismaUnitOfWork`, `BcryptPasswordHasher`, `JwtTokenService`, `MailjetEmailSender` / `ConsoleEmailSender`, Express HTTP pipeline with Helmet, CORS, CSRF origin guard, and rate limiting).
-- `src/modules/`: Encapsulated vertical domain modules (`auth`, `users`, `organizations`, `projects`, `invitations`, `tasks`) using **Facade**, **Repository**, **Data Mapper**, **Policy**, and **Unit-of-Work** patterns.
-- `src/container.ts`: Typed Composition Root (Dependency Injection).
-- `prisma/`: 15-table normalized PostgreSQL schema with 4 tracked migrations (`0001_init`, `0002_email_verification`, `0003_lowercase_username_constraint`, `0004_password_reset_tokens`).
+### Backend (`/backend-java`)
+Under `src/main/java/com/tasksetter/`:
+- `config/`: validated environment settings, connection pool and JSON setup.
+- `shared/`: permission catalogs and presets, API errors and small helpers.
+- `infrastructure/`: HTTP pipeline (error format, CORS, CSRF origin guard, rate limiting, request logging), security (JWT, bcrypt) and email (Mailjet or console).
+- `auth/`, `users/`, `organizations/`, `projects/`, `invitations/`, `tasks/`: one package per domain, each with a controller, service, repository and, where needed, access policies.
+
+The database schema is in `src/main/resources/db/migration/`, applied by Flyway at startup. See [its README](backend-java/README.md) for conventions.
 
 ### Frontend (`/frontend`)
 - `src/api/`: Axios client with silent single-flight + Web-Lock cross-tab refresh (`refreshCoordinator.ts`, `tokenStore.ts`), SWR fetcher/hooks, and typed API route modules.
@@ -69,35 +70,28 @@ Stop containers when done:
 npm run docker:down
 ```
 
-### Option B: Native Node.js (Dev Mode)
-1. Install root, backend, and frontend dependencies:
-```bash
-npm run install:all
-```
-2. Copy `backend/.env.example` to `backend/.env` and set `DATABASE_URL` to your local PostgreSQL or **Prisma Postgres** URL (`?sslmode=require`).
-3. Generate Prisma Client and apply migrations:
-```bash
-npx --prefix backend prisma generate
-npm run prisma:deploy --prefix backend
-```
-4. Start both backend (`tsx watch`) and Vite dev server (`http://localhost:5173`):
+If your local database was created by the previous Node backend, start once with `ADOPT_PRISMA_DATABASE=true npm run docker:up`.
+
+### Option B: Vite dev server with the backend in Docker
+1. Install dependencies with `npm run install:all`.
+2. Set `VITE_API_URL=http://localhost:4000` in `frontend/.env.development.local`.
+3. Start PostgreSQL, the API (`http://localhost:4000`) and Vite (`http://localhost:5173`):
 ```bash
 npm run dev
 ```
+
+The backend is rebuilt when you restart the command. To run it directly you need JDK 25; see [its README](backend-java/README.md).
 
 ---
 
 ## 5. Quality Checks & Tests
 
 ```bash
-# Backend typecheck, lint, build, and unit tests
-npm run typecheck --prefix backend
-npm run lint --prefix backend
-npm run build --prefix backend
-npm run test:unit --prefix backend
+# Backend unit tests (needs JDK 25)
+cd backend-java && ./mvnw test
 
-# Backend PostgreSQL integration tests (requires running DB)
-DATABASE_URL="postgresql://taskflow:taskflow_dev_password@localhost:5433/taskflow?schema=public" npm run test:integration --prefix backend
+# Every endpoint over HTTP against a fresh image and a disposable database (needs Docker)
+contract-tests/run.sh
 
 # Frontend lint and production build
 npm run lint --prefix frontend
@@ -106,19 +100,42 @@ npm run build --prefix frontend
 
 ---
 
-## 6. Deployment Overview (Prisma Postgres + Render + Firebase)
+## 6. Deployment (Prisma Postgres + Render + Firebase)
 
-1. **Database (Prisma Postgres):** Provision a Prisma Postgres instance and use the direct `postgresql://...?sslmode=require` connection string as `DATABASE_URL`.
-2. **Backend (Render Web Service — Root Directory: `backend`):**
-   - **Build Command:** `npm ci --include=dev && npx prisma generate && npm run build`
-   - **Start Command:** `npx prisma migrate deploy && npm run start`
-   - **Health Check:** `/health`
-   - **Key Env Vars:** `NODE_ENV=production`, `DATABASE_URL`, `JWT_ACCESS_SECRET`, `COOKIE_SECURE=true`, `COOKIE_SAME_SITE=none`, `CORS_ORIGIN=https://tasksetter.web.app`, `FRONTEND_URL=https://tasksetter.web.app`, `MAILJET_API_KEY`, `MAILJET_SECRET_KEY`, `MAILJET_FROM_EMAIL`, `MAILJET_FROM_NAME=TaskSetter`.
-3. **Frontend (Firebase Hosting — `frontend/`):**
-   - Set `VITE_API_URL=https://tasksetter-backend.onrender.com` in `frontend/.env.production`.
-   - `firebase.json` serves `dist` with SPA rewrites (`"**" -> "/index.html"`).
-   - Build and deploy:
-     ```bash
-     cd frontend
-     npm run build && firebase deploy --only hosting
-     ```
+1. **Database (Prisma Postgres):** use the direct `postgresql://...?sslmode=require` connection string as `DATABASE_URL`.
+2. **Backend (Render Web Service):**
+
+   | Setting | Value |
+   |---|---|
+   | Language | Docker |
+   | Root Directory | `backend-java` |
+   | Dockerfile Path | `./Dockerfile` |
+   | Health Check Path | `/livez` |
+
+   Environment: `NODE_ENV=production`, `DATABASE_URL`, `JWT_ACCESS_SECRET`, `COOKIE_SECURE=true`, `COOKIE_SAME_SITE=none`, `CORS_ORIGIN=https://tasksetter.web.app`, `FRONTEND_URL=https://tasksetter.web.app`, `MAILJET_API_KEY`, `MAILJET_SECRET_KEY`, `MAILJET_FROM_EMAIL`, `MAILJET_FROM_NAME=TaskSetter`.
+
+   Flyway applies new migrations at startup.
+3. **Frontend (Firebase Hosting):** set `VITE_API_URL` to the Render URL in `frontend/.env.production`, then:
+   ```bash
+   cd frontend
+   npm run build && firebase deploy --only hosting
+   ```
+
+### Moving production from the Node backend
+
+The Node backend was removed from the repository; its last version is tagged `node-backend-final`. Its Render service stays up, unchanged, until Java has proven itself.
+
+1. **Old Render service:** turn Auto-Deploy off. It would otherwise try to build a folder that no longer exists.
+2. **Back up the database**, using the direct URL without `schema=public`:
+   ```bash
+   docker run --rm postgres:18-alpine pg_dump -Fc "$DATABASE_URL" > tasksetter.dump
+   ```
+3. **Create a new Render web service** with the settings above. Copy every environment variable from the old service, including `JWT_ACCESS_SECRET`, `COOKIE_NAME` and the TTLs if set, and add `ADOPT_PRISMA_DATABASE=true`. Without it, startup stops with "Found non-empty schema". It only records the existing migrations as done.
+4. **Check** that `https://<new service>/health` answers `"database":"connected"`.
+5. **Switch the frontend:** set `VITE_API_URL` to the new URL, build and deploy. Test login, a board and an invitation email.
+6. **Remove** `ADOPT_PRISMA_DATABASE`.
+7. **After two weeks without problems,** delete the old service.
+
+**To go back:** set `VITE_API_URL` to the old URL, deploy the frontend, and suspend the Java service. No data has to be converted. Some users will have to log in again.
+
+Both services share the workspace's 750 free hours a month, so do not keep them awake with an uptime pinger.
