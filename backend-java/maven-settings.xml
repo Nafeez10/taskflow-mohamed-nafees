@@ -1,0 +1,11 @@
+<!-- Used by the Dockerfile. Maven Central answers 429 (too many requests) to shared build servers such
+     as Render's, so download from Google's mirror of it. -->
+<settings>
+  <mirrors>
+    <mirror>
+      <id>google-maven-central</id>
+      <mirrorOf>central</mirrorOf>
+      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+    </mirror>
+  </mirrors>
+</settings>

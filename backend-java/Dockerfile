@@ -1,9 +1,9 @@
 FROM maven:3-eclipse-temurin-25 AS builder
 WORKDIR /build
-COPY pom.xml ./
-RUN mvn -q -B dependency:go-offline
+COPY pom.xml maven-settings.xml ./
+RUN mvn -q -B -s maven-settings.xml dependency:go-offline
 COPY src ./src
-RUN mvn -q -B -DskipTests package \
+RUN mvn -q -B -s maven-settings.xml -DskipTests package \
  && java -Djarmode=tools -jar target/app.jar extract --destination extracted
 
 FROM eclipse-temurin:25-jre
